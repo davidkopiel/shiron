@@ -3,9 +3,11 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>שירון קבקיניו</title>
+<title>הפרויקט של מחטלו</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
 <meta name="robots" content="noindex">
-<meta name="claude:search" content="A personal chord-book reader for samba and pagode songs. You load your own chord-book PDF once, then search songs by title or artist, open a song, transpose its chords, auto-scroll and mark favorites. Each song has a synthesized batucada percussion backing (pandeiro, tantã, repique, tamborim) with adjustable BPM and tap tempo. Dark, stage-friendly songbook in Hebrew, like a cifra or chord sheet app.">
+<meta name="claude:search" content="A band app for samba and pagode jam nights: chord songbook with transpose and batucada backing, plus a session log of songs played with flow and sound ratings, a drinks counter, setlists with a random song wheel, a hall of fame of stats, a cavaquinho tuner, a Spotify playlist and camera recording to share.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;700;800&family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet">
 <style>
@@ -38,8 +40,8 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--acc);outline-of
 <section id="load">
   <div class="hero">
     <svg viewBox="0 0 200 260" aria-hidden="true"><g fill="none" stroke="#fff" stroke-width="6"><ellipse cx="100" cy="190" rx="70" ry="62"/><circle cx="100" cy="190" r="18"/><path d="M88 128V10h24v118"/><path d="M92 30h16M92 52h16M92 74h16M92 96h16"/></g></svg>
-    <h1>השירון שלך</h1>
-    <p>קובץ האקורדים שלך, בצורה נוחה לנגינה: חיפוש, טרנספוזיציה, גלילה אוטומטית ומועדפים.</p>
+    <h1>הפרויקט של מחטלו</h1>
+    <p>השירון, הבטוקדה ויומן הישיבות שלנו במקום אחד.</p>
   </div>
   <div class="drop" id="drop">
     <div>בחר את קובץ ה‑PDF של 200 הקיפרות (פעם אחת בלבד – אחר כך הוא נשמר בדפדפן שלך).</div>
@@ -102,22 +104,33 @@ ul.songs{list-style:none;margin:0;padding:0 8px}
 
 <style>
 #song{padding-bottom:120px}
+.chstrip{display:flex;gap:4px;overflow-x:auto;margin-top:8px;direction:ltr}
+.chstrip button{flex:none;background:var(--panel);border:1px solid var(--line);padding:4px 6px;display:grid;justify-items:center;font:700 14px 'JetBrains Mono',monospace}
+.sheet .ch{cursor:pointer}
+.chbox{display:flex;gap:10px;overflow-x:auto;direction:ltr;justify-content:safe center}
+.chbox button{flex:none;background:var(--bg);border:1px solid var(--line);padding:8px;display:grid;justify-items:center;gap:4px;font-size:14px}
+#unstage{display:none;position:fixed;top:calc(8px + env(safe-area-inset-top));right:8px;z-index:9;opacity:.75}
+body.stage #unstage{display:block}
+body.stage .shead,body.stage #sbar{display:none}
+body.stage .sheet{padding-top:16px}
 .shead{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line);padding:8px 10px}
 .srow{display:flex;align-items:center;gap:6px}
 .stitle{flex:1;padding:0 4px;direction:ltr;text-align:left}
-.stitle b{display:block;font-size:19px;font-weight:700;line-height:1.2}
+.stitle b,.stitle small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.stitle b{font-size:19px;font-weight:700;line-height:1.2}
 .stitle small{color:var(--mute)}
-.tools{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px;align-items:center}
+.tools button{padding:0 9px;white-space:nowrap}
+.tools{display:flex;flex-wrap:wrap;gap:5px;margin-top:8px;align-items:center}
 .grpb{direction:ltr;display:flex;align-items:center;background:var(--chip);border-radius:12px}
 .grpb button{background:none;font-weight:700}
-.grpb span{min-width:52px;text-align:center;font:700 15px 'JetBrains Mono',monospace;direction:ltr}
+.grpb span{min-width:44px;text-align:center;font:700 15px 'JetBrains Mono',monospace;direction:ltr}
 .tools .on{background:var(--acc);color:light-dark(#fff,#1a0f14)}
 .sheet{direction:ltr;text-align:left;padding:14px 12px 0;font-family:'JetBrains Mono',ui-monospace,Menlo,monospace;overflow-x:auto}
 .sheet div{white-space:pre;line-height:1.3;min-height:1.3em}
 .sheet .chord{color:var(--acc);font-weight:700}
 .sheet .label{color:var(--acc2);font-weight:700}
 .sheet .gap{min-height:.8em}
-.drum{margin-top:8px;padding:10px;border-radius:14px;background:var(--panel);border:1px solid var(--line);display:grid;gap:8px}
+.drum{max-height:56vh;overflow-y:auto;margin-top:8px;padding:10px;border-radius:14px;background:var(--panel);border:1px solid var(--line);display:grid;gap:8px}
 .drow{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
 .dplay{background:var(--acc2);color:#fff;font-weight:700;padding:0 18px}
 .dplay.on{background:var(--acc);color:light-dark(#fff,#1a0f14)}
@@ -130,16 +143,18 @@ ul.songs{list-style:none;margin:0;padding:0 8px}
 .chips button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
 .vol{display:flex;align-items:center;gap:10px;font-size:14px;color:var(--mute)}
 #dtog.on{background:var(--acc2);color:#fff}
-.nav{position:fixed;bottom:0;inset-inline:0;display:flex;gap:8px;padding:10px 12px calc(10px + env(safe-area-inset-bottom));background:var(--bg);border-top:1px solid var(--line)}
-.nav button{flex:1;font-size:15px}
-.nav #prev,.nav #next{flex:.6;font-size:22px}
+.nav{position:fixed;bottom:0;inset-inline:0;display:flex;gap:6px;padding:10px 8px calc(10px + env(safe-area-inset-bottom));background:var(--bg);border-top:1px solid var(--line)}
+.nav button{flex:1 0 auto;font-size:15px;padding:0 8px}
+.nav .spdg button{flex:none;min-width:36px}.nav .spdg span{min-width:22px}
+.nav #prev,.nav #next{flex:0 0 44px;font-size:22px}
 .nav button{white-space:nowrap}.dmini.on{background:var(--acc2);color:#fff}
 .nav .play{flex:1.4;background:var(--acc);color:light-dark(#fff,#1a0f14);font-weight:700}
 </style>
 <style>
 #edit{padding:12px 16px 40px;display:grid;gap:10px}
 #edit h2{margin:4px 0;font-size:24px;font-weight:800}
-#edit input,#edit textarea{width:100%;border-radius:12px;border:1px solid var(--line);background:var(--panel);padding:10px 12px;font-size:16px}
+#edit input,#more.on{background:var(--ink);color:var(--bg)}
+#edit textarea{width:100%;border-radius:12px;border:1px solid var(--line);background:var(--panel);padding:10px 12px;font-size:16px}
 #edit textarea{min-height:46vh;font:14px/1.35 'JetBrains Mono',ui-monospace,monospace;direction:ltr;text-align:left;white-space:pre;overflow-x:auto}
 .erow{display:grid;grid-template-columns:2fr 2fr 1fr;gap:8px}
 .ebtn{display:flex;gap:8px;flex-wrap:wrap}
@@ -169,15 +184,21 @@ ul.songs{list-style:none;margin:0;padding:0 8px}
       <div class="stitle"><b id="st"></b><small id="sa"></small></div>
       <button id="sedit" class="hide" aria-label="ערוך שיר">✎</button>
       <button id="fav" class="star" aria-pressed="false" aria-label="מועדף">★</button>
+      <button id="more" aria-label="עוד הגדרות" aria-expanded="false">⋯</button>
     </div>
     <div class="tools">
       <div class="grpb" title="טון"><button id="tdn" aria-label="חצי טון למטה">−½</button><span id="key">C</span><button id="tup" aria-label="חצי טון למעלה">+½</button></div>
-      <button id="acc" title="דיאזים / במולים">♯/♭</button>
-      <div class="grpb" title="גודל"><button id="fdn" aria-label="הקטן טקסט">A−</button><button id="fup" aria-label="הגדל טקסט">A+</button></div>
-      <button id="fit" title="התאם לרוחב המסך">↔ התאם</button>
-      <button id="treset" title="טון מקורי">מקורי</button>
-      <button id="dtog" title="ליווי בטוקדה">🥁 ליווי</button>
+      <button id="chtog" aria-pressed="false">אקורדים</button>
+      <button id="dtog" title="ליווי בטוקדה" aria-label="ליווי בטוקדה">🥁</button>
+      <button id="stage" aria-label="מצב במה">במה</button>
     </div>
+    <div class="tools hide" id="tools2">
+      <div class="grpb" title="גודל"><button id="fdn" aria-label="הקטן טקסט">A−</button><button id="fup" aria-label="הגדל טקסט">A+</button></div>
+      <button id="fit" title="שובר שורות ארוכות לרוחב המסך">שבור שורות</button>
+      <button id="acc" title="דיאזים / במולים">♯/♭</button>
+      <button id="treset">טון מקורי</button>
+    </div>
+    <div id="chstrip" class="chstrip hide"></div>
     <div id="drum" class="drum hide">
       <div class="drow">
         <button id="dplay" class="dplay">▶ נגן</button>
@@ -194,10 +215,11 @@ ul.songs{list-style:none;margin:0;padding:0 8px}
       <label class="vol">תחושה אנושית <input id="dhum" type="range" min="0" max="1" step="0.05"></label>
     </div>
   </div>
+  <button id="unstage" aria-label="יציאה ממצב במה">✕</button>
   <div class="sheet" id="sheet"></div>
   <div class="nav">
     <button id="prev" aria-label="השיר הקודם">›</button>
-    <div class="grpb"><button id="sdn" aria-label="האט">−</button><span id="spd">3</span><button id="sup" aria-label="האץ">+</button></div>
+    <div class="grpb spdg"><button id="sdn" aria-label="האט">−</button><span id="spd">3</span><button id="sup" aria-label="האץ">+</button></div>
     <button id="play" class="play">▶ גלילה</button>
     <button id="dmini" class="dmini" aria-label="נגן או עצור מקצב">🥁 ▶</button>
     <button id="next" aria-label="השיר הבא">‹</button>
@@ -207,6 +229,7 @@ ul.songs{list-style:none;margin:0;padding:0 8px}
 <script src="parser.js"></script>
 <script src="pdf.min.js"></script>
 <script src="batucada.js"></script>
+<script src="chords.js"></script>
 <script>
 {
 const P = window.ChordParser;
@@ -218,9 +241,10 @@ const ls = {
   set(k, v) { try { localStorage.setItem('cifras.' + k, JSON.stringify(v)); } catch (e) {} }
 };
 let favs = new Set(ls.get('favs', [])), recent = ls.get('recent', []), prefs = ls.get('prefs', {});
-const keyOf = s => 'k' + s.page + '_' + P.norm(s.title).slice(0, 20);
-const songPref = s => (prefs[keyOf(s)] ||= { st: 0 });
-let font = ls.get('font', 15), fit = ls.get('fit', true), flats = ls.get('flats', false), speed = ls.get('speed', 3);
+const oldKey = s => 'k' + s.page + '_' + P.norm(s.title).slice(0, 20);
+const keyOf = s => s.mine ? 'm_' + P.norm(s.title).slice(0, 30) + '_' + P.norm(s.artist || '').slice(0, 20) : oldKey(s);
+const songPref = s => (prefs[keyOf(s)] ||= { st: 0, ...(s.mine && prefs[oldKey(s)]) });
+let font = ls.get('font', 15), fit = ls.get('wrap', true), flats = ls.get('flats', false), speed = ls.get('speed', 3);
 
 // ---------- IndexedDB cache of parsed book ----------
 function idb() {
@@ -266,6 +290,7 @@ drop.addEventListener('dragleave', () => drop.classList.remove('over'));
 drop.addEventListener('drop', e => { e.preventDefault(); drop.classList.remove('over'); const f = e.dataTransfer.files[0]; if (f) loadPdf(f); });
 
 let bookSongs = [], mySongs = [];
+function moveFavs() { let ch = false; mySongs.forEach(s => { if (favs.has(oldKey(s))) { favs.add(keyOf(s)); ch = true; } }); mySongs.forEach(s => favs.delete(oldKey(s))); if (ch) ls.set('favs', [...favs]); }
 function start(list) {
   bookSongs = list; rebuild(); route();
 }
@@ -392,34 +417,77 @@ function renderSong() {
   $('fav').setAttribute('aria-pressed', favs.has(keyOf(s)));
   $('acc').classList.toggle('on', flats); $('acc').textContent = flats ? '♭' : '♯';
   $('fit').classList.toggle('on', fit);
-  $('sheet').innerHTML = s.lines.map(l => {
-    const t = l.kind === 'chord' || l.kind === 'label' ? P.transposeLine(l.t, st, flats, l.kind === 'label') : l.t;
-    return `<div class="${l.kind}">${esc(t)}</div>`;
-  }).join('');
-  sizeSheet();
+  drawSheet();
 }
-function sizeSheet() {
-  const sh = $('sheet');
-  let size = font;
-  if (fit && cur) {
-    const longest = Math.max(20, ...cur.lines.map(l => l.t.length + 2));
-    const avail = sh.clientWidth - 24;
-    size = Math.max(11, Math.min(font, avail / (longest * 0.6)));
+const mark = t => t.split(/(\s+|\^)/).map(x => P.isChord(x) ? `<span class="ch" data-c="${esc(x)}">${esc(x)}</span>` : esc(x)).join('');
+function shownLines() {
+  const st = songPref(cur).st;
+  return cur.lines.map(l => {
+    if (l.kind !== 'chord' && l.kind !== 'label') return l;
+    return { kind: l.kind, t: P.transposeLine(l.t.replace(/ˆ/g, '^'), st, flats, l.kind === 'label') };
+  });
+}
+function drawSheet() {
+  if (!cur) return;
+  const sh = $('sheet'), L = shownLines();
+  sh.style.fontSize = (document.body.classList.contains('stage') ? font + 3 : font) + 'px';
+  const row = (k, t) => `<div class="${k}">${k === 'chord' || k === 'label' ? mark(t) : esc(t)}</div>`;
+  if (!fit) sh.innerHTML = L.map(l => row(l.kind, l.t)).join('');
+  else {
+    sh.innerHTML = '<div><span>' + 'M'.repeat(40) + '</span></div>';
+    const cols = Math.max(16, Math.floor((sh.clientWidth - 24) / (sh.querySelector('span').getBoundingClientRect().width / 40)));
+    let h = '';
+    for (let i = 0; i < L.length; i++) {
+      const l = L[i];
+      if (l.kind === 'chord' && L[i + 1]?.kind === 'lyric') { for (const [c, w] of Chords.wrapPair(l.t, L[++i].t, cols)) h += (c ? row('chord', c) : '') + (w ? row('lyric', w) : ''); }
+      else if (l.kind === 'lyric') { for (const [, w] of Chords.wrapPair('', l.t, cols)) h += row('lyric', w); }
+      else for (const [c] of Chords.wrapPair(l.t, '', cols)) h += row(l.kind, c);
+    }
+    sh.innerHTML = h;
   }
-  sh.style.fontSize = size.toFixed(1) + 'px';
+  if (chOpen) drawStrip();
 }
-addEventListener('resize', sizeSheet);
+let chOpen = ls.get('chOpen', true), lastW = innerWidth;
+function drawStrip() {
+  const names = [...new Set(shownLines().filter(l => l.kind !== 'lyric').flatMap(l => l.t.split(/[\s^]+/)).filter(P.isChord).map(x => x.replace(/^\((.*)\)$/, '$1')))];
+  $('chstrip').innerHTML = names.map(n => { const f = Chords.shapes(n)[0]; return f ? `<button data-c="${esc(n)}">${esc(n)}${Chords.svg(f, 58)}</button>` : ''; }).join('') || '<span class="small">אין אקורדים בשיר הזה</span>';
+}
+function setStrip() { $('chstrip').classList.toggle('hide', !chOpen); $('chtog').classList.toggle('on', chOpen); $('chtog').setAttribute('aria-pressed', chOpen); if (chOpen && cur) drawStrip(); }
+function chordSheet(n) {
+  const sh = Chords.shapes(n), w = document.createElement('div'); w.className = 'sheetbg';
+  w.innerHTML = `<div class="sheetbox" role="dialog" aria-label="${esc(n)}"><h3>${esc(n)}</h3><div class="chbox">${sh.map((f, i) => `<button data-p="${i}">${Chords.svg(f, 104)}▶ ${f.join('-')}</button>`).join('') || 'לא מצאתי אחיזה לאקורד הזה.'}</div><p class="tip">קבקיניו בכיוון D G B D. לחיצה על אחיזה משמיעה אותה.</p><button class="ghost" data-x>סגור</button></div>`;
+  w.addEventListener('click', e => {
+    const b = e.target.closest('[data-p]');
+    if (b) Bt.pluck(Chords.midi(sh[+b.dataset.p])); else if (e.target === w || e.target.closest('[data-x]')) w.remove();
+  });
+  document.body.appendChild(w);
+}
+document.addEventListener('click', e => { const c = e.target.closest('#sheet .ch, #chstrip [data-c]'); if (c) chordSheet(c.dataset.c); });
+$('chtog').addEventListener('click', () => { chOpen = !chOpen; ls.set('chOpen', chOpen); setStrip(); });
+$('more').addEventListener('click', () => { const h = $('tools2').classList.toggle('hide'); $('more').setAttribute('aria-expanded', !h); $('more').classList.toggle('on', !h); });
+function setStage(on) {
+  if (document.body.classList.contains('stage') === on) return;
+  document.body.classList.toggle('stage', on);
+  const r = document.documentElement;
+  if (on) { r.dataset.was = r.dataset.theme || ''; r.dataset.theme = 'dark'; } else if (r.dataset.was) r.dataset.theme = r.dataset.was; else delete r.dataset.theme;
+  drawSheet();
+}
+$('stage').addEventListener('click', () => { setStage(true); scrollTo(0, 0); });
+$('unstage').addEventListener('click', () => setStage(false));
+addEventListener('resize', () => { if (innerWidth !== lastW) { lastW = innerWidth; drawSheet(); } });
+document.fonts?.ready.then(() => drawSheet());
+setStrip();
 function shift(d) { const p = songPref(cur); p.st += d; if (p.st > 6) p.st -= 12; if (p.st < -5) p.st += 12; ls.set('prefs', prefs); renderSong(); }
 $('tup').addEventListener('click', () => shift(1));
 $('tdn').addEventListener('click', () => shift(-1));
 $('treset').addEventListener('click', () => { songPref(cur).st = 0; ls.set('prefs', prefs); renderSong(); });
 $('acc').addEventListener('click', () => { flats = !flats; ls.set('flats', flats); renderSong(); });
-$('fup').addEventListener('click', () => { font = Math.min(30, font + 1); fit = false; ls.set('font', font); ls.set('fit', fit); renderSong(); });
-$('fdn').addEventListener('click', () => { font = Math.max(9, font - 1); fit = false; ls.set('font', font); ls.set('fit', fit); renderSong(); });
-$('fit').addEventListener('click', () => { fit = !fit; ls.set('fit', fit); renderSong(); });
+$('fup').addEventListener('click', () => { font = Math.min(30, font + 1); ls.set('font', font); renderSong(); });
+$('fdn').addEventListener('click', () => { font = Math.max(11, font - 1); ls.set('font', font); renderSong(); });
+$('fit').addEventListener('click', () => { fit = !fit; ls.set('wrap', fit); renderSong(); });
 $('fav').addEventListener('click', () => { toggleFav(cur); renderSong(); });
-$('back').addEventListener('click', () => { location.hash = ''; });
-const go = d => { const i = songs.indexOf(cur) + d; if (songs[i]) location.hash = 's' + songs[i].id; };
+$('back').addEventListener('click', () => { location.hash = window.Proj?.backTo() || ''; });
+const go = d => { const n = window.Proj?.nextInSet(cur, d); if (n) { location.hash = 's' + n.id; return; } const i = songs.indexOf(cur) + d; if (songs[i]) location.hash = 's' + songs[i].id; };
 $('prev').addEventListener('click', () => go(-1));
 $('next').addEventListener('click', () => go(1));
 
@@ -439,22 +507,33 @@ async function setPlay(on) {
   cancelAnimationFrame(raf);
   if (on) {
     raf = requestAnimationFrame(step);
-    try { lock = await navigator.wakeLock?.request('screen'); } catch (e) {}
-  } else { try { lock?.release(); } catch (e) {} lock = null; }
+  }
 }
+// the screen stays on while a song is open; the phone drops the lock when the app is hidden, so take it again
+async function awake() {
+  const want = !!cur && !document.hidden;
+  try {
+    if (want && (!lock || lock.released)) { lock = await navigator.wakeLock?.request('screen'); if (!cur) awake(); }
+    else if (!want && lock) { const l = lock; lock = null; await l.release(); }
+  } catch (e) {}
+}
+document.addEventListener('visibilitychange', awake);
 $('play').addEventListener('click', () => setPlay(!playing));
-const setSpd = v => { speed = Math.max(1, Math.min(10, v)); $('spd').textContent = speed; ls.set('speed', speed); };
+const setSpd = v => { speed = Math.max(1, Math.min(10, v)); $('spd').textContent = speed; ls.set('speed', speed); if (cur) { songPref(cur).spd = speed; ls.set('prefs', prefs); } };
 $('sup').addEventListener('click', () => setSpd(speed + 1));
 $('sdn').addEventListener('click', () => setSpd(speed - 1));
 setSpd(speed);
 document.addEventListener('pointerdown', e => { if (playing && e.target.closest('.sheet')) setPlay(false); });
 
 // ---------- routing ----------
-function show(id) { ['load', 'list', 'song', 'edit'].forEach(x => $(x).classList.toggle('hide', x !== id)); }
+function show(id) { document.querySelectorAll('body > section').forEach(x => x.classList.toggle('hide', x.id !== id)); window.Proj?.setTab(id); }
 let listY = 0;
+function leaveSong() { Bt.stop(); setPlay(false); setStage(false); cur = null; awake(); }
+addEventListener('hashchange', () => document.querySelectorAll('.sheetbg').forEach(x => x.remove()));
 function route() {
   if (!songs.length) return show('load');
-  if (location.hash === '#edit') { Bt.stop(); show('edit'); scrollTo(0, 0); return; }
+  if (window.Proj && Proj.route(location.hash)) return;
+  if (location.hash === '#edit') { leaveSong(); show('edit'); scrollTo(0, 0); return; }
   const m = location.hash.match(/^#s(\d+)$/);
   setPlay(false);
   if (m) {
@@ -462,16 +541,17 @@ function route() {
     if (s) {
       if (!$('list').classList.contains('hide')) listY = scrollY;
       if (cur !== s) Bt.stop();
-      cur = s; show('song'); renderSong(); renderDrum(); scrollTo(0, 0);
+      cur = s; speed = songPref(s).spd || speed; $('spd').textContent = speed; awake(); show('song'); renderSong(); renderDrum(); window.Proj?.onSong(s); scrollTo(0, 0);
       const k = keyOf(s); recent = [k, ...recent.filter(x => x !== k)].slice(0, 30); ls.set('recent', recent);
       return;
     }
   }
-  Bt.stop(); cur = null; show('list'); renderList(); scrollTo(0, listY);
+  leaveSong(); show('list'); renderList(); scrollTo(0, listY);
 }
 addEventListener('hashchange', route);
 addEventListener('keydown', e => {
-  if (!cur || e.target.tagName === 'INPUT') return;
+  if (!cur || e.target.closest?.('input,textarea,button')) return;
+  if (e.key === 'Escape') { setStage(false); return; }
   if (e.key === 'ArrowLeft') go(1); else if (e.key === 'ArrowRight') go(-1); else if (e.key === ' ') { e.preventDefault(); setPlay(!playing); }
 });
 addEventListener('claude:export', e => e.detail.setRows('#songs', songs.map(s => ({ 'שיר': s.title, 'אמן': s.artist, 'טון': s.key }))));
@@ -487,7 +567,7 @@ $('dhum').addEventListener('input', e => { Bt.human = +e.target.value; ls.set('d
 function drumPref() { const p = songPref(cur); if (p.dv !== 2) { p.dv = 2; p.style = getKey() ? 'loop:ref80' : 'pagode'; p.bpm = getKey() ? 80 : 92; } return p; }
 function renderDrum() {
   $('drum').classList.toggle('hide', !drumOpen); $('dtog').classList.toggle('on', drumOpen || Bt.playing);
-  $('dtog').textContent = Bt.playing ? '🥁 ' + Bt.bpm + ' ●' : '🥁 ליווי';
+  $('dtog').textContent = Bt.playing ? '🥁 ' + Bt.bpm : '🥁';
   if (!cur) return;
   const p = drumPref(); Bt.bpm = p.bpm; Bt.style = p.style;
   $('bpm').textContent = p.bpm; $('bpmr').value = p.bpm;
@@ -500,7 +580,7 @@ function renderDrum() {
   $('instr').innerHTML = Bt.INSTR.map(([k, n]) => `<button data-in="${k}" aria-pressed="${!!Bt.on[k]}">${n}</button>`).join('');
 }
 const saveP = () => ls.set('prefs', prefs);
-function setBpm(v) { const p = drumPref(); p.bpm = Math.max(50, Math.min(160, Math.round(v))); saveP(); Bt.bpm = p.bpm; $('bpm').textContent = p.bpm; $('bpmr').value = p.bpm; if (Bt.playing) $('dtog').textContent = '🥁 ' + p.bpm + ' ●'; }
+function setBpm(v) { const p = drumPref(); p.bpm = Math.max(50, Math.min(160, Math.round(v))); saveP(); Bt.bpm = p.bpm; $('bpm').textContent = p.bpm; $('bpmr').value = p.bpm; if (Bt.playing) $('dtog').textContent = '🥁 ' + p.bpm; }
 $('dtog').addEventListener('click', () => { drumOpen = !drumOpen; ls.set('drumOpen', drumOpen); renderDrum(); });
 async function toggleDrum() { if (Bt.playing) Bt.stop(); else { Bt.style = drumPref().style; Bt.bpm = drumPref().bpm; renderDrum(); $('dmini').textContent = '🥁 …'; await Bt.start(); } renderDrum(); }
 $('dplay').addEventListener('click', toggleDrum);
@@ -589,16 +669,27 @@ $('kgo').addEventListener('click', async () => {
   catch (e) { $('kmsg').textContent = 'המפתח לא נכון.'; try { localStorage.removeItem('cifras.sitekey'); } catch (_) {} cryptoKey = null; }
 });
 
+window.App = { $, esc, keyOf, byId, byKey: k => songs.find(s => keyOf(s) === k) || songs.find(s => s.mine && oldKey(s) === k), songs: () => songs, isFav: s => favs.has(keyOf(s)), norm: P.norm, dbGet, dbSet, show, stopAll: leaveSong, mic: on => Bt.micMode(on),
+  backup: () => ({ mySongs: mySongs.map(({ title, artist, key, text }) => ({ title, artist, key, text })), favs: [...favs], prefs }),
+  async restore(d) {
+    let n = 0;
+    for (const x of d.mySongs || []) { if (!x || !x.title || !x.text) continue; const t = { ...x, mine: true, page: 0 }; if (mySongs.some(m => keyOf(m) === keyOf(t))) continue; mySongs.push({ id: 10000 + (Date.now() + n * 7) % 1e8, title: String(x.title), artist: String(x.artist || ''), key: String(x.key || ''), text: String(x.text), lines: parsePasted(String(x.text)).lines, mine: true, page: 0 }); n++; }
+    (d.favs || []).forEach(k => favs.add(k)); ls.set('favs', [...favs]);
+    prefs = { ...(d.prefs || {}), ...prefs }; ls.set('prefs', prefs);
+    await saveMine(); rebuild(); return n;
+  } };
 // boot
+if ('serviceWorker' in navigator && /(\.github\.io|^localhost)$/.test(location.hostname)) navigator.serviceWorker.register('sw.js').catch(() => {});
 tab = ls.get('tab', 'all');
 document.querySelectorAll('.tabs button').forEach(x => x.setAttribute('aria-pressed', x.dataset.t === tab));
-Promise.all([dbGet('book'), dbGet('mysongs')]).then(async ([b, my]) => {
-  mySongs = (my || []).map(x => ({ ...x, mine: true, page: 0 }));
+Promise.all([dbGet('book'), dbGet('mysongs'), new Promise(r => setTimeout(r)).then(() => window.Proj && window.Proj.ready)]).then(async ([b, my]) => {
+  mySongs = (my || []).map(x => ({ ...x, mine: true, page: 0 })); moveFavs();
   if (b && b.songs && b.songs.length) return start(b.songs);
   if (getKey()) { try { return start(await loadBundle()); } catch (e) { console.error(e); } }
   show('load');
 });
 }
 </script>
+<script src="projeto.js"></script>
 </body>
 </html>

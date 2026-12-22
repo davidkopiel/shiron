@@ -176,29 +176,54 @@
       }
     },
     volume(v) { vol = v; if (master) master.gain.value = v; },
+    // short plucked-string sound, for hearing a chord shape
+    pluck(notes) {
+      init(); unlock(); if (ctx.state !== 'running') { try { ctx.resume(); } catch (e) {} }
+      const sr = ctx.sampleRate;
+      notes.forEach((m, i) => {
+        const N = Math.round(sr / (440 * Math.pow(2, (m - 69) / 12))), n = Math.floor(sr * 1.4);
+        const b = ctx.createBuffer(1, n, sr), d = b.getChannelData(0);
+        for (let k = 0; k < N; k++) d[k] = Math.random() * 2 - 1;
+        for (let k = N; k < n; k++) d[k] = 0.4975 * (d[k - N] + d[k - N + 1 < k ? k - N + 1 : k - N]);
+        const s = ctx.createBufferSource(), g = ctx.createGain(); g.gain.value = 0.28;
+        s.buffer = b; s.connect(g); g.connect(master); s.start(ctx.currentTime + 0.03 + i * 0.035);
+      });
+      if (!this.playing) setTimeout(() => { if (!this.playing && silentEl) silentEl.pause(); }, 1700);
+    },
+    // the microphone needs the phone's audio session released from "playback only"
+    micMode(on) {
+      this.stop();
+      try { if (navigator.audioSession) navigator.audioSession.type = on ? 'play-and-record' : 'auto'; } catch (e) {}
+    },
     async start() {
+      const my = ++token;
       init(); unlock(); if (ctx.state !== 'running') { try { ctx.resume(); } catch (e) {} }
       if (this.playing) return;
       if (this.style.startsWith('loop:')) await this.decodeLoops();
+      if (my !== token) return; // stopped or left the song while the loop was loading
       this.playing = true; step = 0; bar = 0; loopStep = 0; next = ctx.currentTime + 0.1;
       timer = setInterval(sched, 25); sched();
     },
-    stop() { this.playing = false; clearInterval(timer); try { silentEl && silentEl.pause(); } catch (e) {} },
+    stop() { token++; this.playing = false; clearInterval(timer); try { silentEl && silentEl.pause(); } catch (e) {} },
   };
-  let step = 0, bar = 0, next = 0, timer = 0, drift = 0;
+  let token = 0, step = 0, bar = 0, next = 0, timer = 0, drift = 0;
   const PRE = 0.03, LEAD = 0.03;
+  // One slice of the recording. Neighbours cross-fade over XF so the sum stays level at every seam.
+  const XF = 0.008;
+  function playSlice(c, dest, buf, off, t, dur, d0) {
+    const t0 = Math.max(c.currentTime, t), len = Math.min(dur, d0), slow = dur > d0 + 0.001;
+    const end = t0 + len, tail = slow ? Math.min(0.02, dur - d0 + XF) : XF; // slower than recorded: let the hit ring out a little
+    const src = c.createBufferSource(), g = c.createGain(); src.buffer = buf;
+    g.gain.setValueAtTime(0, t0); g.gain.linearRampToValueAtTime(1, t0 + XF);
+    g.gain.setValueAtTime(1, end); g.gain.linearRampToValueAtTime(0, end + tail);
+    src.connect(g); g.connect(dest); src.start(t0, Math.max(0, off), len + tail + 0.005);
+  }
+  B.playSlice = playSlice;
   function schedLoop(L) {
     const dur = 60 / B.bpm / 4, d0 = 60 / L.bpm / 4, n = L.bars * 8;
     while (next < ctx.currentTime + 0.15) {
       const i = loopStep % n;
-      const len = Math.min(dur, d0);
-      const src = ctx.createBufferSource(); src.buffer = L.buf;
-      const g = ctx.createGain();
-      const t0 = Math.max(ctx.currentTime, next - LEAD);
-      g.gain.setValueAtTime(0, t0); g.gain.linearRampToValueAtTime(1, t0 + 0.002);
-      g.gain.setValueAtTime(1, t0 + LEAD + len - 0.008); g.gain.linearRampToValueAtTime(0, t0 + LEAD + len);
-      src.connect(g); g.connect(master);
-      src.start(t0, Math.max(0, PRE + i * d0 - LEAD), LEAD + len + 0.01);
+      playSlice(ctx, master, L.buf, i * d0 + PRE - LEAD, next - LEAD, dur, d0);
       if (i % 4 === 0 && B.onBeat) { const beat = (i / 4) % 2, tt = next; setTimeout(() => B.onBeat && B.onBeat(beat), Math.max(0, (tt - ctx.currentTime) * 1000)); }
       next += dur; loopStep++;
     }

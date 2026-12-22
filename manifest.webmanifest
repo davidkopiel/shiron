@@ -1,0 +1,1 @@
+{"name": "הפרויקט של מחטלו", "short_name": "מחטלו", "start_url": "./", "scope": "./", "display": "standalone", "dir": "rtl", "lang": "he", "background_color": "#f6efe3", "theme_color": "#7a1730", "icons": [{"src": "icon-180.png", "sizes": "180x180", "type": "image/png"}, {"src": "icon-512.png", "sizes": "512x512", "type": "image/png"}]}
