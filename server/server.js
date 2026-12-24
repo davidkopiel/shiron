@@ -82,11 +82,11 @@ async function api(req, res, p) {
     if (blocked(ks)) throw new Oops(429, 'wait');
     const u = await db.login(name, pass); if (!u) { failed(ks); throw new Oops(401, 'wrong'); }
     ks.forEach(k => fails.delete(k));
-    return send(res, 200, { name: u.name, key: BOOK_KEY, members: await db.names() }, setCookie(u.token, 31536000));
+    return send(res, 200, { name: u.name, admin: u.admin, key: BOOK_KEY, members: await db.names() }, setCookie(u.token, 31536000));
   }
   const token = cookie(req), user = await db.who(token); if (!user) throw new Oops(401, 'login');
-  if (p === '/api/me') return send(res, 200, { name: user.name, key: BOOK_KEY, members: await db.names() });
-  if (p === '/api/sync' && post) { const r = await sync(user, await body(req, 8e6)); return send(res, 200, { ...r, members: await db.names() }); }
+  if (p === '/api/me') return send(res, 200, { name: user.name, admin: user.admin, key: BOOK_KEY, members: await db.names() });
+  if (p === '/api/sync' && post) { const r = await sync(user, await body(req, 8e6)); return send(res, 200, { ...r, admin: user.admin, members: await db.names() }); }
   if (p === '/api/logout' && post) { await db.logout(token); return send(res, 200, {}, setCookie('', 0)); }
   if (p === '/api/password' && post) {
     const b = await body(req, 2000), next = str(b.next, 200), ks = ['pw:' + user.id];
@@ -94,6 +94,25 @@ async function api(req, res, p) {
     if (blocked(ks)) throw new Oops(429, 'wait');
     if (!await db.checkPass(user.id, str(b.old, 200))) { failed(ks); throw new Oops(403, 'wrong'); }
     await db.setPass(user.id, next, token); return send(res, 200, {});
+  }
+  if (p === '/api/users') {
+    if (!user.admin) throw new Oops(403, 'admin only');
+    let made = null;
+    if (post) {
+      const b = await body(req, 2000);
+      try {
+        if (b.do === 'add') { const name = str(b.name, 60).trim().replace(/\s+/g, ' '); if (!name) throw new Oops(400, 'bad field'); made = { name, password: await db.addUser(name) }; }
+        else {
+          const u = (await db.people()).find(x => x.id === b.id); if (!u) throw new Oops(404, 'no such user');
+          if (u.id === user.id) throw new Oops(409, 'yourself'); // your own password is changed with the old one, in your card
+          if (b.do === 'passwd') made = { name: u.name, password: await db.newPass(u.id) };
+          else if (['active', 'admin'].includes(b.do)) await db.setFlag(u.id, b.do, b.on === true);
+          else throw new Oops(400, 'bad action');
+        }
+        console.log(`admin: ${user.name} ${b.do}${b.on === undefined ? '' : '=' + (b.on === true)} ${made ? made.name : '#' + b.id}`);
+      } catch (e) { throw e instanceof db.Refused ? new Oops(409, e.message) : e; }
+    } else if (req.method !== 'GET') throw new Oops(405, 'method');
+    return send(res, 200, { users: (await db.people()).map(u => ({ ...u, me: u.id === user.id })), made });
   }
   throw new Oops(404, 'not found');
 }

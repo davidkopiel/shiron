@@ -36,6 +36,7 @@ case "${1:-help}" in
 ./martelo up                   build and start
 ./martelo update               git pull, rebuild, restart
 ./martelo user add NAME        new member; prints a password
+./martelo user admin NAME      may manage members inside the app (unadmin NAME undoes it)
 ./martelo user list | passwd NAME | disable NAME | enable NAME
 ./martelo backup               dump now (one is made every day anyway)
 ./martelo restore FILE         go back to a dump

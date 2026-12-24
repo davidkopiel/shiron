@@ -27,7 +27,7 @@ const Store = {
     // songs added before they became shared documents
     for (const x of (await A.dbGet('mysongs')) || []) { const id = 'song_' + x.id; if (!this.docs[id]) { const t = Date.now(); this.docs[id] = { id, kind: 'song', title: x.title, artist: x.artist || '', key: x.key || '', text: x.text, updated: t, f: { title: t, artist: t, key: t, text: t } }; this.dirty.add(id); } }
     await this.saveLocal();
-    this.user = SERVER ? ls.get('user', null) : null;
+    this.user = SERVER ? ls.get('user', null) : null; this.admin = ls.get('admin', false);
     this.pull().then(refresh); // in the background: a slow network must not hold up the songbook
     addEventListener('online', () => this.pull().then(refresh));
     document.addEventListener('visibilitychange', () => { if (!document.hidden) this.pull().then(refresh); });
@@ -57,6 +57,7 @@ const Store = {
             if (now === stable(d)) this.dirty.delete(d.id); else this.dirty.add(d.id);
           }
           this.since = r.rev; this.epoch = r.epoch; this.status = 'synced';
+          this.admin = !!r.admin; ls.set('admin', this.admin);
           if (r.members) ls.set('members', [...new Set([...r.members, ...ls.get('members', [])])]);
           await this.saveLocal();
           if (!this.dirty.size) return;
@@ -453,6 +454,7 @@ function renderMore() {
   <div class="card"><h3>💾 גיבוי והעברה</h3><p class="muted" style="margin:0 0 8px">ישיבות, סטים, מועדפים והשירים שהוספת. מעתיקים כאן ומדביקים בטלפון או בדפדפן אחר.</p>
     <div class="row"><button class="ghost" id="bkcopy">העתק גיבוי</button><button class="ghost" id="bkload">שחזר מהתיבה</button></div>
     <textarea class="fld" id="bktext" dir="ltr" aria-label="טקסט הגיבוי" style="min-height:70px;margin-top:8px;padding:10px"></textarea><p class="muted" id="bkmsg" role="status" style="margin:6px 0 0"></p></div>
+  ${SERVER && Store.admin ? `<div class="card"><h3>👥 חברי הלהקה</h3><form class="row" id="uadd" style="flex-wrap:nowrap"><input class="fld" id="uname" placeholder="שם של חבר חדש" aria-label="שם של חבר חדש" maxlength="60" autocomplete="off"><button class="big">הוסף</button></form><div id="umade"></div><p class="muted" id="umsg" role="status" style="margin:6px 0 0"></p><ul class="plays" id="ulist"></ul></div>` : ''}
   ${SERVER ? `<div class="card"><h3>👤 ${h(Store.user || '')}</h3><p class="muted" style="margin:0 0 10px">${syncNote()}</p>
     <form id="pwform"><input class="fld" type="text" autocomplete="username" value="${h(Store.user || '')}" hidden><input class="fld" id="pwold" type="password" autocomplete="current-password" placeholder="סיסמה נוכחית" aria-label="סיסמה נוכחית" dir="ltr" style="margin-bottom:6px"><input class="fld" id="pwnew" type="password" autocomplete="new-password" minlength="8" placeholder="סיסמה חדשה, 8 תווים לפחות" aria-label="סיסמה חדשה" dir="ltr">
     <div class="row" style="margin-top:8px"><button class="ghost">החלף סיסמה</button><button type="button" class="ghost" id="logout">התנתק</button><span class="muted" id="pwmsg" role="status"></span></div></form></div>` : ''}`;
@@ -470,6 +472,7 @@ function renderMore() {
     Object.keys(d.docs || {}).forEach(k => Store.docs[k] && Store.dirty.add(k)); await Store.saveLocal(); A.setMine(songList()); const n = await A.restore(d); Store.pull();
     $('bkmsg').textContent = `✓ שוחזר: ${Store.list('session').length} ישיבות, ${n} שירים חדשים.`;
   };
+  if (SERVER && Store.admin) setupMembers();
   if (SERVER) {
     $('pwform').onsubmit = async e => {
       e.preventDefault(); const say = t => { $('pwmsg').textContent = t; };
@@ -480,9 +483,43 @@ function renderMore() {
       await Store.pull();
       if (Store.dirty.size && e.target.dataset.sure !== '1') { e.target.dataset.sure = '1'; e.target.textContent = 'בכל זאת התנתק'; $('pwmsg').textContent = 'יש דברים שעוד לא נשלחו לשרת, והם יימחקו מהטלפון.'; return; }
       try { await A.api('logout', {}); } catch (_) { $('pwmsg').textContent = 'אין חיבור לשרת.'; return; }
-      Store.user = null; ls.set('user', null); ls.set('me', ''); await A.wipe(); location.replace(location.pathname);
+      Store.user = null; ls.set('user', null); ls.set('admin', false); ls.set('me', ''); await A.wipe(); location.replace(location.pathname);
     };
   }
+}
+
+// ---------- members: only an admin sees this, and the server checks it again on every request ----------
+function setupMembers() {
+  const WHY = { taken: 'השם הזה כבר תפוס.', 'last admin': 'חייב להישאר לפחות מנהל אחד.', disabled: 'המשתמש חסום. אפשר אותו קודם.', 'admin only': 'אין לך הרשאת מנהל.', login: 'צריך להתחבר מחדש.' };
+  let users = [], openId = null;
+  const say = t => { $('umsg').textContent = t; };
+  const ago = t => { if (!t) return 'עוד לא נכנס'; const d = Math.floor((Date.now() - new Date(t)) / 864e5); return d < 1 ? 'נראה היום' : d === 1 ? 'נראה אתמול' : `נראה לפני ${d} ימים`; };
+  const paint = () => {
+    $('ulist').innerHTML = users.map(u => `<li style="flex-wrap:wrap"><div style="flex:1"><b style="font-weight:500">${h(u.name)}</b> <span class="muted">${[u.me && 'זה אתה', u.admin && 'מנהל', !u.active && 'חסום'].filter(Boolean).join(' · ')}</span><br><small class="muted">${ago(u.seen)}</small></div>${u.me ? '' : `<button class="ghost" data-open="${+u.id}" aria-expanded="${openId === u.id}">ניהול</button>`}
+      ${openId === u.id ? `<div class="chipset" style="flex-basis:100%"><button data-do="passwd">סיסמה חדשה</button><button data-do="active" data-on="${!u.active}">${u.active ? 'חסום' : 'בטל חסימה'}</button>${u.active ? `<button data-do="admin" data-on="${!u.admin}">${u.admin ? 'הסר ניהול' : 'הפוך למנהל'}</button>` : ''}</div>` : ''}</li>`).join('');
+  };
+  const call = async (b, ok) => {
+    try {
+      const r = b ? await A.api('users', b) : await fetch('api/users'), d = await r.json();
+      if (!r.ok) { say(WHY[d.error] || 'לא הצליח. נסה שוב.'); return false; }
+      users = d.users; say(ok || ''); paint(); if (d.made) made(d.made); return true;
+    } catch (e) { say('אין חיבור לשרת.'); return false; }
+  };
+  const made = m => {
+    const text = `היי ${m.name}, זו הכניסה לאפליקציה של הפרויקט של מחטלו:\n${location.origin}\nשם: ${m.name}\nסיסמה: ${m.password}\nאחרי הכניסה אפשר להחליף סיסמה תחת "עוד".`;
+    $('umade').innerHTML = `<div style="background:var(--bg);border-radius:12px;padding:12px;margin-top:10px"><b>${h(m.name)}</b><br>סיסמה: <b dir="ltr" style="font-family:'JetBrains Mono',monospace">${h(m.password)}</b><p class="muted" style="margin:4px 0 8px">היא מוצגת רק עכשיו.</p><button class="ghost" id="ucopy" style="background:var(--chip)">העתק הודעה לשליחה</button></div>`;
+    $('ucopy').onclick = async e => { try { await navigator.clipboard.writeText(text); e.target.textContent = '✓ הועתק, הדבק בוואטסאפ'; } catch (_) { e.target.textContent = 'לא הצלחתי להעתיק, העתק ידנית'; } };
+  };
+  $('uadd').onsubmit = async e => { e.preventDefault(); const name = $('uname').value.trim(); if (!name) return; $('umade').replaceChildren(); if (await call({ do: 'add', name }, '✓ נוסף')) $('uname').value = ''; };
+  $('ulist').onclick = async e => {
+    const o = e.target.closest('[data-open]'), b = e.target.closest('[data-do]');
+    if (o) { openId = openId === +o.dataset.open ? null : +o.dataset.open; return paint(); }
+    if (!b) return;
+    if (b.dataset.sure !== '1' && (b.dataset.do === 'passwd' || b.dataset.on === 'false' || b.dataset.do === 'admin')) { b.dataset.sure = '1'; b.textContent = 'בטוח? לחץ שוב'; return; }
+    $('umade').replaceChildren();
+    await call(b.dataset.do === 'passwd' ? { do: 'passwd', id: openId } : { do: b.dataset.do, id: openId, on: b.dataset.on === 'true' }, '✓ עודכן');
+  };
+  call();
 }
 
 let tun = null;
@@ -595,5 +632,5 @@ function route(hash) {
   return true;
 }
 window.Proj = { listen: listenSheet, closePlayer, songList, saveSong, delSong,
-  async signIn(r) { ls.set('user', r.name); if (!ls.get('me', '')) ls.set('me', r.name); ls.set('members', [...new Set([...r.members, ...ls.get('members', [])])]); Store.user = r.name; Store.status = 'local'; await Store.pull(); Store.changed = false; A.setMine(songList()); }, Store, merge, stable, backTo: () => from, route, onSong, nextInSet, setTab, ready: Store.load() };
+  async signIn(r) { ls.set('user', r.name); if (!ls.get('me', '')) ls.set('me', r.name); ls.set('members', [...new Set([...r.members, ...ls.get('members', [])])]); Store.user = r.name; Store.admin = !!r.admin; ls.set('admin', Store.admin); Store.status = 'local'; await Store.pull(); Store.changed = false; A.setMine(songList()); }, Store, merge, stable, backTo: () => from, route, onSong, nextInSet, setTab, ready: Store.load() };
 })();

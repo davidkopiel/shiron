@@ -25,7 +25,8 @@ git clone -b server https://github.com/davidkopiel/shiron.git
 cd shiron/server
 ./martelo init        # דומיין + מפתח השירון (אפשר להדביק את הקישור האישי)
 ./martelo up
-./martelo user add דודי   # מדפיס סיסמה; פעם אחת לכל חבר
+./martelo user add דודי   # מדפיס סיסמה
+./martelo user admin דודי # מנהל: מכאן מוסיפים חברים מתוך האפליקציה, ב"עוד"
 ```
 
 פותחים את `https://הדומיין` ונכנסים. התעודה מונפקת לבד תוך דקה. אם לא: `./martelo logs caddy`.
