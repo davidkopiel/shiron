@@ -31,6 +31,7 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--acc);outline-of
 .hero p{margin:0;max-width:34ch;opacity:.92}
 .hero svg{position:absolute;inset-inline-start:-30px;bottom:-40px;width:220px;opacity:.22}
 .drop{margin:24px 16px;border:2px dashed var(--line);border-radius:20px;padding:28px 18px;text-align:center;background:var(--panel);display:grid;gap:14px;align-content:center}
+.drop input:not([type=file]){width:100%;max-width:320px;justify-self:center;min-height:50px;border-radius:12px;border:1px solid var(--line);background:var(--bg);padding:0 14px;font-size:16px}
 .drop.over{border-color:var(--acc)}
 .pick{background:var(--acc);color:light-dark(#fff,#1a0f14);font-weight:700;font-size:18px;padding:0 22px;min-height:52px;justify-self:center}
 .bar{height:10px;border-radius:9px;background:var(--chip);overflow:hidden}
@@ -43,6 +44,13 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--acc);outline-of
     <h1>הפרויקט של מחטלו</h1>
     <p>השירון, הבטוקדה ויומן הישיבות שלנו במקום אחד.</p>
   </div>
+  <form class="drop hide" id="login">
+    <b style="font-size:20px">כניסה לחברי הלהקה</b>
+    <input id="lname" autocomplete="username" autocapitalize="none" placeholder="שם" aria-label="שם" required maxlength="60">
+    <input id="lpass" type="password" autocomplete="current-password" placeholder="סיסמה" aria-label="סיסמה" dir="ltr" required maxlength="200">
+    <button class="pick" id="lgo">כניסה</button>
+    <div class="small" id="lerr" role="alert"></div>
+  </form>
   <div class="drop" id="drop">
     <div>בחר את קובץ ה‑PDF של 200 הקיפרות (פעם אחת בלבד – אחר כך הוא נשמר בדפדפן שלך).</div>
     <label class="pick" style="display:inline-grid;place-items:center;border-radius:12px;cursor:pointer">
@@ -153,8 +161,14 @@ body.stage .sheet{padding-top:16px}
 <style>
 #edit{padding:12px 16px 40px;display:grid;gap:10px}
 #edit h2{margin:4px 0;font-size:24px;font-weight:800}
-#edit input,#more.on{background:var(--ink);color:var(--bg)}
-#edit textarea{width:100%;border-radius:12px;border:1px solid var(--line);background:var(--panel);padding:10px 12px;font-size:16px}
+#more.on{background:var(--ink);color:var(--bg)}
+#edit .scan{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center}
+#edit .pick{display:inline-grid;place-items:center;border-radius:12px;cursor:pointer;font-size:16px;min-height:48px}
+#edit .pick:focus-within{outline:3px solid var(--acc);outline-offset:2px}
+#edit .tip{flex:1 1 200px}
+#scanimg{max-height:38vh;overflow:auto;border:1px solid var(--line);border-radius:12px;background:var(--panel)}
+#scanimg img{display:block;width:100%}
+#edit input,#edit textarea{width:100%;border-radius:12px;border:1px solid var(--line);background:var(--panel);padding:10px 12px;font-size:16px}
 #edit textarea{min-height:46vh;font:14px/1.35 'JetBrains Mono',ui-monospace,monospace;direction:ltr;text-align:left;white-space:pre;overflow-x:auto}
 .erow{display:grid;grid-template-columns:2fr 2fr 1fr;gap:8px}
 .ebtn{display:flex;gap:8px;flex-wrap:wrap}
@@ -172,8 +186,12 @@ body.stage .sheet{padding-top:16px}
     <input id="eartist" placeholder="אמן" dir="ltr">
     <input id="ekey" placeholder="טון" dir="ltr">
   </div>
-  <p class="tip">הדבק כאן את האקורדים, למשל מ‑Cifra Club: שורת אקורדים מעל שורת מילים. האפליקציה תזהה לבד את שורות האקורדים כדי שתוכל לעשות להן טרנספוזיציה.</p>
+  <div class="scan"><label class="pick" id="scanlab">📷 צלם או בחר דף<input id="scanf" type="file" accept="image/*" multiple class="hide"></label><span class="tip" id="scanmsg" role="status">דף מודפס, צילום ישר ומואר. הסריקה נעשית בטלפון עצמו.</span></div>
+  <div class="bar hide" id="scanbar"><i></i></div>
+  <div id="scanimg" class="hide"></div>
+  <p class="tip">או הדבק כאן את האקורדים, למשל מ‑Cifra Club: שורת אקורדים מעל שורת מילים. האפליקציה תזהה לבד את שורות האקורדים כדי שתוכל לעשות להן טרנספוזיציה.</p>
   <textarea id="etext" spellcheck="false" placeholder="Tom: C&#10;&#10;C        G7&#10;Linha da letra..."></textarea>
+  <p class="tip" id="emsg" role="alert"></p>
   <div class="ebtn"><button id="esave" class="save">שמור</button><button id="edel" class="hide">מחק שיר</button></div>
 </section>
 
@@ -188,11 +206,12 @@ body.stage .sheet{padding-top:16px}
     </div>
     <div class="tools">
       <div class="grpb" title="טון"><button id="tdn" aria-label="חצי טון למטה">−½</button><span id="key">C</span><button id="tup" aria-label="חצי טון למעלה">+½</button></div>
+      <button id="listen" aria-label="לנגן עם המקור ביוטיוב או בספוטיפיי">▶ מקור</button>
       <button id="chtog" aria-pressed="false">אקורדים</button>
       <button id="dtog" title="ליווי בטוקדה" aria-label="ליווי בטוקדה">🥁</button>
-      <button id="stage" aria-label="מצב במה">במה</button>
     </div>
     <div class="tools hide" id="tools2">
+      <button id="stage">מצב במה</button>
       <div class="grpb" title="גודל"><button id="fdn" aria-label="הקטן טקסט">A−</button><button id="fup" aria-label="הגדל טקסט">A+</button></div>
       <button id="fit" title="שובר שורות ארוכות לרוחב המסך">שבור שורות</button>
       <button id="acc" title="דיאזים / במולים">♯/♭</button>
@@ -216,6 +235,7 @@ body.stage .sheet{padding-top:16px}
     </div>
   </div>
   <button id="unstage" aria-label="יציאה ממצב במה">✕</button>
+  <div id="player" class="hide"></div>
   <div class="sheet" id="sheet"></div>
   <div class="nav">
     <button id="prev" aria-label="השיר הקודם">›</button>
@@ -226,7 +246,9 @@ body.stage .sheet{padding-top:16px}
   </div>
 </section>
 
+<script src="config.js"></script>
 <script src="parser.js"></script>
+<script src="merge.js"></script>
 <script src="pdf.min.js"></script>
 <script src="batucada.js"></script>
 <script src="chords.js"></script>
@@ -256,7 +278,7 @@ function idb() {
   });
 }
 async function dbGet(k) { try { const d = await idb(); return await new Promise(r => { const q = d.transaction('kv').objectStore('kv').get(k); q.onsuccess = () => r(q.result); q.onerror = () => r(null); }); } catch (e) { return null; } }
-async function dbSet(k, v) { try { const d = await idb(); d.transaction('kv', 'readwrite').objectStore('kv').put(v, k); } catch (e) {} }
+async function dbSet(k, v) { try { const d = await idb(); return await new Promise(r => { const t = d.transaction('kv', 'readwrite'); t.objectStore('kv').put(v, k); t.oncomplete = () => r(true); t.onerror = t.onabort = () => r(false); }); } catch (e) { return false; } }
 
 // ---------- loading ----------
 async function loadPdf(file) {
@@ -312,9 +334,17 @@ function parsePasted(text) {
   });
   return { lines: out, key };
 }
-async function saveMine() { await dbSet('mysongs', mySongs.map(({ id, title, artist, key, text, lines }) => ({ id, title, artist, key, text, lines }))); }
+const lineCache = new Map();
+function setMine(list) { // the shared documents are the source; this rebuilds what the songbook shows
+  const old = cur && cur.mine ? cur : null;
+  mySongs = list.map(s => { let l = lineCache.get(s.text); if (!l) lineCache.set(s.text, l = parsePasted(s.text).lines); return { ...s, lines: l }; }); moveFavs(); rebuild();
+  if (old) { const now = byId(old.id); if (now) { cur = now; if (now.text !== old.text || now.title !== old.title || now.key !== old.key) renderSong(); } }
+  if (!$('list').classList.contains('hide')) renderList();
+}
+async function saveMine(s) { navigator.storage?.persist?.().catch(() => {}); return Proj.saveSong(s); }
 let editing = null;
 function openEditor(s, preset) {
+  clearScan();
   editing = s || null;
   $('ehead').textContent = s ? 'עריכת שיר' : 'הוספת שיר';
   $('etitle').value = s ? s.title : (preset?.title || '');
@@ -328,19 +358,41 @@ $('addsong').addEventListener('click', () => openEditor(null));
 $('eback').addEventListener('click', () => history.back());
 $('esave').addEventListener('click', async () => {
   const title = $('etitle').value.trim(), text = $('etext').value;
-  if (!title || !text.trim()) { $('etitle').focus(); return; }
+  if (!title || !text.trim()) { $('emsg').textContent = !title ? 'חסר שם לשיר.' : 'אין עדיין אקורדים לשמור.'; $(!title ? 'etitle' : 'etext').focus(); return; }
   const { lines, key } = parsePasted(text);
   const s = editing || { id: 10000 + Date.now() % 1e8, page: 0, mine: true };
   Object.assign(s, { title, artist: $('eartist').value.trim(), key: $('ekey').value.trim() || key, text, lines, mine: true, page: 0 });
-  if (!editing) mySongs.push(s);
-  await saveMine(); rebuild();
+  const kept = await saveMine(s);
+  if (!kept) { editing = s; $('emsg').textContent = '⚠ הדפדפן לא הצליח לשמור. העתק את הטקסט ושמור אותו במקום אחר.'; return; }
   location.replace('#s' + s.id);
 });
 $('edel').addEventListener('click', async () => {
   if (!editing) return;
   if ($('edel').dataset.sure !== '1') { $('edel').dataset.sure = '1'; $('edel').textContent = 'בטוח? לחץ שוב למחיקה'; return; }
-  mySongs = mySongs.filter(x => x !== editing); await saveMine(); rebuild();
+  await Proj.delSong(editing.id);
   $('edel').dataset.sure = ''; $('edel').textContent = 'מחק שיר'; location.hash = '';
+});
+let scanning = 0;
+function clearScan() { scanning++; $('scanimg').querySelectorAll('img').forEach(i => URL.revokeObjectURL(i.src)); $('scanimg').replaceChildren(); $('scanimg').classList.add('hide'); $('scanbar').classList.add('hide'); $('scanlab').style.opacity = ''; $('scanf').disabled = false; $('scanmsg').textContent = 'דף מודפס, צילום ישר ומואר. הסריקה נעשית בטלפון עצמו.'; $('emsg').textContent = ''; }
+$('scanf').addEventListener('change', async e => {
+  const files = [...e.target.files]; e.target.value = ''; if (!files.length) return;
+  const my = ++scanning, bar = $('scanbar').firstElementChild, say = t => { $('scanmsg').textContent = t; };
+  $('scanf').disabled = true; $('scanlab').style.opacity = .5; $('scanbar').classList.remove('hide'); bar.style.width = '0';
+  let ch = 0, un = 0, bad = 0, broke = false;
+  for (let i = 0; i < files.length; i++) {
+    say(files.length > 1 ? `סורק דף ${i + 1} מתוך ${files.length}…` : 'סורק… (בפעם הראשונה זה לוקח קצת יותר)');
+    let r = null;
+    try { r = await Scan.read(files[i], p => { if (my === scanning) bar.style.width = (i + p) / files.length * 100 + '%'; }); } catch (err) { console.error(err); broke = true; }
+    if (my !== scanning) return; // left the editor meanwhile
+    if (!r || !r.text) { bad++; continue; }
+    const im = new Image(); im.alt = 'הדף שצולם'; im.src = URL.createObjectURL(files[i]); $('scanimg').append(im); $('scanimg').classList.remove('hide');
+    if (!$('etitle').value) $('etitle').value = r.title; if (!$('eartist').value) $('eartist').value = r.artist;
+    $('etext').value = ($('etext').value.trim() ? $('etext').value.replace(/\s+$/, '') + '\n\n' : '') + r.text;
+    ch += r.chords; un += r.unsure;
+  }
+  $('scanf').disabled = false; $('scanlab').style.opacity = ''; $('scanbar').classList.add('hide');
+  if (!$('ekey').value) $('ekey').value = parsePasted($('etext').value).key;
+  say(ch ? `✓ זיהיתי ${ch} אקורדים${un ? `, ${un} מהם בספק` : ''}. השווה לתמונה, תקן מה שצריך ולחץ שמור.` : broke ? 'הסריקה לא נטענה. צריך חיבור לאינטרנט בפעם הראשונה.' : bad === files.length ? 'לא הצלחתי לקרוא את הדף. נסה צילום קרוב, ישר ומואר יותר.' : 'קראתי את הטקסט אבל לא זיהיתי אקורדים. בדוק את השורות.');
 });
 $('sedit').addEventListener('click', () => cur && cur.mine && openEditor(cur));
 // ---------- playlist ----------
@@ -463,6 +515,7 @@ function chordSheet(n) {
   document.body.appendChild(w);
 }
 document.addEventListener('click', e => { const c = e.target.closest('#sheet .ch, #chstrip [data-c]'); if (c) chordSheet(c.dataset.c); });
+$('listen').addEventListener('click', () => Proj.listen(cur, songPref(cur).st));
 $('chtog').addEventListener('click', () => { chOpen = !chOpen; ls.set('chOpen', chOpen); setStrip(); });
 $('more').addEventListener('click', () => { const h = $('tools2').classList.toggle('hide'); $('more').setAttribute('aria-expanded', !h); $('more').classList.toggle('on', !h); });
 function setStage(on) {
@@ -528,10 +581,10 @@ document.addEventListener('pointerdown', e => { if (playing && e.target.closest(
 // ---------- routing ----------
 function show(id) { document.querySelectorAll('body > section').forEach(x => x.classList.toggle('hide', x.id !== id)); window.Proj?.setTab(id); }
 let listY = 0;
-function leaveSong() { Bt.stop(); setPlay(false); setStage(false); cur = null; awake(); }
+function leaveSong() { window.Proj?.closePlayer(); Bt.stop(); setPlay(false); setStage(false); cur = null; awake(); }
 addEventListener('hashchange', () => document.querySelectorAll('.sheetbg').forEach(x => x.remove()));
 function route() {
-  if (!songs.length) return show('load');
+  if (!songs.length || (window.MARTELO_SERVER && location.hash === '#login')) return show('load');
   if (window.Proj && Proj.route(location.hash)) return;
   if (location.hash === '#edit') { leaveSong(); show('edit'); scrollTo(0, 0); return; }
   const m = location.hash.match(/^#s(\d+)$/);
@@ -540,7 +593,7 @@ function route() {
     const s = byId(m[1]);
     if (s) {
       if (!$('list').classList.contains('hide')) listY = scrollY;
-      if (cur !== s) Bt.stop();
+      if (cur !== s) { Bt.stop(); window.Proj?.closePlayer(); }
       cur = s; speed = songPref(s).spd || speed; $('spd').textContent = speed; awake(); show('song'); renderSong(); renderDrum(); window.Proj?.onSong(s); scrollTo(0, 0);
       const k = keyOf(s); recent = [k, ...recent.filter(x => x !== k)].slice(0, 30); ls.set('recent', recent);
       return;
@@ -582,7 +635,7 @@ function renderDrum() {
 const saveP = () => ls.set('prefs', prefs);
 function setBpm(v) { const p = drumPref(); p.bpm = Math.max(50, Math.min(160, Math.round(v))); saveP(); Bt.bpm = p.bpm; $('bpm').textContent = p.bpm; $('bpmr').value = p.bpm; if (Bt.playing) $('dtog').textContent = '🥁 ' + p.bpm; }
 $('dtog').addEventListener('click', () => { drumOpen = !drumOpen; ls.set('drumOpen', drumOpen); renderDrum(); });
-async function toggleDrum() { if (Bt.playing) Bt.stop(); else { Bt.style = drumPref().style; Bt.bpm = drumPref().bpm; renderDrum(); $('dmini').textContent = '🥁 …'; await Bt.start(); } renderDrum(); }
+async function toggleDrum() { if (!cur) return; if (Bt.playing) Bt.stop(); else { Bt.style = drumPref().style; Bt.bpm = drumPref().bpm; renderDrum(); $('dmini').textContent = '🥁 …'; await Bt.start(); } renderDrum(); }
 $('dplay').addEventListener('click', toggleDrum);
 $('dmini').addEventListener('click', toggleDrum);
 $('dclose').addEventListener('click', () => { drumOpen = false; ls.set('drumOpen', false); renderDrum(); });
@@ -669,27 +722,43 @@ $('kgo').addEventListener('click', async () => {
   catch (e) { $('kmsg').textContent = 'המפתח לא נכון.'; try { localStorage.removeItem('cifras.sitekey'); } catch (_) {} cryptoKey = null; }
 });
 
+$('login').addEventListener('submit', async e => {
+  e.preventDefault(); const say = t => { $('lerr').textContent = t; }, go = $('lgo');
+  go.disabled = true; say('מתחבר…');
+  try {
+    const r = await App.api('login', { name: $('lname').value.trim(), password: $('lpass').value });
+    if (!r.ok) { say(r.status === 401 ? 'השם או הסיסמה לא נכונים.' : r.status === 429 ? 'יותר מדי ניסיונות. נסה שוב בעוד רבע שעה.' : 'השרת לא זמין כרגע. נסה שוב.'); return; }
+    const u = await r.json(); $('lpass').value = ''; setKey(u.key); cryptoKey = null;
+    let list; try { list = await loadBundle(); } catch (err) { console.error(err); say('נכנסת, אבל השירון נעול בשרת: בדוק את BOOK_KEY בקובץ ‎.env.'); return; }
+    await Proj.signIn(u); Bt.preload(); say(''); if (location.hash === '#login') history.replaceState(null, '', location.pathname); start(list);
+  } catch (err) { console.error(err); say('אין חיבור לשרת.'); } finally { go.disabled = false; }
+});
+
 window.App = { $, esc, keyOf, byId, byKey: k => songs.find(s => keyOf(s) === k) || songs.find(s => s.mine && oldKey(s) === k), songs: () => songs, isFav: s => favs.has(keyOf(s)), norm: P.norm, dbGet, dbSet, show, stopAll: leaveSong, mic: on => Bt.micMode(on),
-  backup: () => ({ mySongs: mySongs.map(({ title, artist, key, text }) => ({ title, artist, key, text })), favs: [...favs], prefs }),
+  setMine, api: (p, b) => fetch('api/' + p, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b) }),
+  async wipe() { for (const k of ['book', 'mysongs', 'martelo-docs', 'martelo-sync']) await dbSet(k, null); try { localStorage.removeItem('cifras.sitekey'); } catch (e) {} },
+  backup: () => ({ favs: [...favs], prefs }),
   async restore(d) {
     let n = 0;
-    for (const x of d.mySongs || []) { if (!x || !x.title || !x.text) continue; const t = { ...x, mine: true, page: 0 }; if (mySongs.some(m => keyOf(m) === keyOf(t))) continue; mySongs.push({ id: 10000 + (Date.now() + n * 7) % 1e8, title: String(x.title), artist: String(x.artist || ''), key: String(x.key || ''), text: String(x.text), lines: parsePasted(String(x.text)).lines, mine: true, page: 0 }); n++; }
+    for (const x of d.mySongs || []) { if (!x || !x.title || !x.text) continue; const t = { ...x, mine: true, page: 0 }; if (mySongs.some(m => keyOf(m) === keyOf(t))) continue; await Proj.saveSong({ id: 10000 + (Date.now() + n * 7) % 1e8, title: String(x.title), artist: String(x.artist || ''), key: String(x.key || ''), text: String(x.text) }); n++; }
     (d.favs || []).forEach(k => favs.add(k)); ls.set('favs', [...favs]);
     prefs = { ...(d.prefs || {}), ...prefs }; ls.set('prefs', prefs);
-    await saveMine(); rebuild(); return n;
+    return n;
   } };
 // boot
-if ('serviceWorker' in navigator && /(\.github\.io|^localhost)$/.test(location.hostname)) navigator.serviceWorker.register('sw.js').catch(() => {});
+if ('serviceWorker' in navigator && (window.MARTELO_SERVER || /(\.github\.io|^localhost)$/.test(location.hostname))) navigator.serviceWorker.register('sw.js').catch(() => {});
 tab = ls.get('tab', 'all');
 document.querySelectorAll('.tabs button').forEach(x => x.setAttribute('aria-pressed', x.dataset.t === tab));
-Promise.all([dbGet('book'), dbGet('mysongs'), new Promise(r => setTimeout(r)).then(() => window.Proj && window.Proj.ready)]).then(async ([b, my]) => {
-  mySongs = (my || []).map(x => ({ ...x, mine: true, page: 0 })); moveFavs();
+Promise.all([dbGet('book'), 0, new Promise(r => document.readyState === 'loading' ? addEventListener('DOMContentLoaded', r) : r()).then(() => window.Proj.ready)]).then(async ([b, my]) => {
+  setMine(Proj.songList());
+  if (window.MARTELO_SERVER) { $('drop').classList.add('hide'); $('login').classList.remove('hide'); if (!Proj.Store.user) return show('load'); }
   if (b && b.songs && b.songs.length) return start(b.songs);
   if (getKey()) { try { return start(await loadBundle()); } catch (e) { console.error(e); } }
   show('load');
 });
 }
 </script>
+<script src="scan.js"></script>
 <script src="projeto.js"></script>
 </body>
 </html>

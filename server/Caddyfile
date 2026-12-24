@@ -1,0 +1,9 @@
+{$DOMAIN} {
+	header Strict-Transport-Security "max-age=31536000"
+	header -Server
+	request_body {
+		max_size 10MB
+	}
+	# Caddy replaces X-Forwarded-For itself, so the login limiter sees the real address
+	reverse_proxy api:3000
+}

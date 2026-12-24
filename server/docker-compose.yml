@@ -1,0 +1,60 @@
+name: martelo
+services:
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports: ["80:80", "443:443", "443:443/udp"]
+    environment:
+      DOMAIN: ${DOMAIN:?run ./martelo init first}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on: [api]
+    logging: &log { driver: json-file, options: { max-size: "5m", max-file: "3" } }
+
+  api:
+    build: { context: .., dockerfile: server/Dockerfile }
+    restart: unless-stopped
+    init: true
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    environment: &pg
+      PGHOST: db
+      PGUSER: martelo
+      PGDATABASE: martelo
+      PGPASSWORD: ${DB_PASSWORD:?run ./martelo init first}
+      BOOK_KEY: ${BOOK_KEY:-}
+    depends_on:
+      db: { condition: service_healthy }
+    logging: *log
+
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    # no ports: the database is reachable only from the other containers
+    command: ["postgres", "-c", "shared_buffers=64MB", "-c", "max_connections=30"]
+    environment:
+      POSTGRES_USER: martelo
+      POSTGRES_DB: martelo
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?run ./martelo init first}
+    volumes: ["db-data:/var/lib/postgresql/data"]
+    healthcheck: { test: ["CMD-SHELL", "pg_isready -U martelo -d martelo"], interval: 10s, timeout: 5s, retries: 10 }
+    logging: *log
+
+  backup:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    init: true
+    environment: { PGHOST: db, PGUSER: martelo, PGDATABASE: martelo, PGPASSWORD: "${DB_PASSWORD:?run ./martelo init first}" }
+    volumes: ["./backups:/backups", "./backup.sh:/backup.sh:ro"]
+    entrypoint: ["sh", "/backup.sh", "loop"]
+    depends_on:
+      db: { condition: service_healthy }
+    logging: *log
+
+volumes:
+  db-data:
+  caddy-data:
+  caddy-config:

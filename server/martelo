@@ -1,0 +1,45 @@
+#!/usr/bin/env bash
+# Everything you need to run the server. ./martelo help
+set -euo pipefail
+cd "$(dirname "$(readlink -f "$0")")"
+dc() { docker compose "$@"; }
+need_env() { [ -f .env ] || { echo "run ./martelo init first" >&2; exit 1; }; }
+case "${1:-help}" in
+  init)
+    [ -f .env ] && { echo ".env already exists; edit it by hand" >&2; exit 1; }
+    read -rp "Domain (for example martelo.duckdns.org): " domain
+    [[ "$domain" =~ ^[A-Za-z0-9.-]+\.[A-Za-z]{2,}$ ]] || { echo "that is not a domain" >&2; exit 1; }
+    read -rsp "Songbook key (or the whole personal link; it will not be shown): " key; echo
+    key="${key##*#key=}"
+    [[ "$key" =~ ^[A-Za-z0-9_-]{43}$ ]] || { echo "that does not look like the key" >&2; exit 1; }
+    pw="$(head -c 24 /dev/urandom | od -An -tx1 | tr -d ' \n')"
+    ( umask 077; printf 'DOMAIN=%s\nBOOK_KEY=%s\nDB_PASSWORD=%s\n' "$domain" "$key" "$pw" > .env )
+    mkdir -p backups; chmod 700 backups
+    echo "saved to .env. Next: ./martelo up" ;;
+  up)      need_env; mkdir -p backups; dc up -d --build --remove-orphans; dc ps ;;
+  update)  need_env; git pull --ff-only; dc pull -q caddy db backup; dc up -d --build --remove-orphans; docker image prune -f >/dev/null; dc ps ;;
+  user)    need_env; shift; dc exec -T api node cli.js "$@" ;;
+  backup)  need_env; dc exec -T backup sh /backup.sh ;;
+  restore)
+    need_env; f="${2:?usage: ./martelo restore backups/FILE.dump}"; [ -s "$f" ] || { echo "no such file: $f" >&2; exit 1; }
+    read -rp "Replace the database with $f? Changes still on people's phones are merged back. Type yes: " a; [ "$a" = yes ] || exit 1
+    dc exec -T backup sh /backup.sh   # keep what is there now
+    dc stop api
+    ok=1; dc exec -T db pg_restore -U martelo -d martelo --clean --if-exists --no-owner --single-transaction < "$f" || ok=0
+    dc start api
+    [ "$ok" = 1 ] || { echo "restore failed; the database was left as it was" >&2; exit 1; }
+    dc exec -T api node cli.js epoch ;;
+  status)  need_env; dc ps; dc exec -T api wget -qO- http://127.0.0.1:3000/api/health; echo; ls -1t backups 2>/dev/null | head -3 ;;
+  logs)    need_env; dc logs --tail 100 -f "${@:2}" ;;
+  *) cat <<'HELP'
+./martelo init                 create .env (domain, songbook key, database password)
+./martelo up                   build and start
+./martelo update               git pull, rebuild, restart
+./martelo user add NAME        new member; prints a password
+./martelo user list | passwd NAME | disable NAME | enable NAME
+./martelo backup               dump now (one is made every day anyway)
+./martelo restore FILE         go back to a dump
+./martelo status | logs [api|caddy|db]
+HELP
+  ;;
+esac

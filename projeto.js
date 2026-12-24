@@ -13,94 +13,82 @@ const uid = p => p + '_' + Date.now().toString(36) + Math.random().toString(36).
 
 // ================= data store (local copy + optional shared Supabase) =================
 // Every change carries its own time stamp, so two phones editing the same session merge instead of overwriting.
-const LIVE = /(\.github\.io|^localhost|^127\.0\.0\.1)$/.test(location.hostname); // camera, mic and sync are blocked in the Claude preview
+const LIVE = !!window.MARTELO_SERVER || /(\.github\.io|^localhost|^127\.0\.0\.1)$/.test(location.hostname); // camera, mic and sync are blocked in the Claude preview
 const DEV = ls.get('dev', null) || (() => { const d = uid('d'); ls.set('dev', d); return d; })();
-const FIELDS = ['date', 'place', 'notes', 'open', 'deleted', 'name', 'items'];
-const stable = v => v && typeof v === 'object' ? (Array.isArray(v) ? '[' + v.map(stable).join() + ']' : '{' + Object.keys(v).sort().filter(k => v[k] !== undefined).map(k => JSON.stringify(k) + ':' + stable(v[k])).join() + '}') : JSON.stringify(v);
-function upgrade(d) { // documents saved by the first beta
-  if (d.kind !== 'session' || d.v === 2) return d;
-  d.att = d.att || {}; (d.members || []).forEach(m => d.att[m] ||= { on: true, u: 1 }); delete d.members;
-  d.cnt = d.cnt || {}; if (d.bottles) d.cnt.base ||= { n: d.bottles, u: 1 }; delete d.bottles;
-  (d.plays || []).forEach(p => { p.r = p.r || {}; if (p.flow || p.sound) p.r['—'] ||= { flow: p.flow || 0, sound: p.sound || 0, u: 1 }; delete p.flow; delete p.sound; p.u = p.u || 1; });
-  d.v = 2; return d;
-}
-const newer = (a, b) => !a ? b : !b ? a : (b.u || 0) > (a.u || 0) || ((b.u || 0) === (a.u || 0) && stable(b) > stable(a)) ? b : a;
-const mergeMap = (a = {}, b = {}) => { const o = {}; for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) o[k] = newer(a[k], b[k]); return o; };
-function merge(x, y) {
-  const a = upgrade(structuredClone(x)), b = upgrade(structuredClone(y));
-  const ua = a.updated || 0, ub = b.updated || 0;
-  const top = ub > ua || (ub === ua && stable(b) > stable(a)) ? b : a, o = { ...a, ...b, ...top, f: {} };
-  for (const k of FIELDS) {
-    const ta = a.f?.[k] || 0, tb = b.f?.[k] || 0, w = ta === tb ? top : ta > tb ? a : b;
-    if (w[k] === undefined) delete o[k]; else o[k] = w[k];
-    if (ta || tb) o.f[k] = Math.max(ta, tb);
-  }
-  o.updated = Math.max(ua, ub);
-  if (o.kind === 'session') {
-    o.att = mergeMap(a.att, b.att); o.cnt = mergeMap(a.cnt, b.cnt);
-    const ps = {};
-    for (const p of [...(a.plays || []), ...(b.plays || [])]) {
-      const q = ps[p.key]; ps[p.key] = q ? { ...newer(q, p), at: Math.min(q.at || Infinity, p.at || Infinity), r: mergeMap(q.r, p.r) } : p;
-    }
-    o.plays = Object.values(ps).sort((m, n) => (m.at || 0) - (n.at || 0) || (m.key < n.key ? -1 : 1));
-  }
-  return o;
-}
+const { merge, stable, upgrade } = window.Merge;
+const SERVER = !!window.MARTELO_SERVER;
 const Store = {
-  docs: {}, remote: null, status: 'local', busy: Promise.resolve(),
+  docs: {}, status: 'local', busy: Promise.resolve(), dirty: new Set(), since: 0, epoch: '', user: null, ok: true,
   async load() {
     this.docs = (await A.dbGet('martelo-docs')) || {};
     Object.values(this.docs).forEach(upgrade);
-    const cfg = ls.get('supa', null) || window.MARTELO_SUPABASE || null;
-    if (cfg && cfg.url && cfg.key) this.remote = cfg;
+    const st = await A.dbGet('martelo-sync');
+    this.dirty = new Set(st ? st.dirty : Object.keys(this.docs)); this.since = st?.since || 0; this.epoch = st?.epoch || '';
+    // songs added before they became shared documents
+    for (const x of (await A.dbGet('mysongs')) || []) { const id = 'song_' + x.id; if (!this.docs[id]) { const t = Date.now(); this.docs[id] = { id, kind: 'song', title: x.title, artist: x.artist || '', key: x.key || '', text: x.text, updated: t, f: { title: t, artist: t, key: t, text: t } }; this.dirty.add(id); } }
+    await this.saveLocal();
+    this.user = SERVER ? ls.get('user', null) : null;
     this.pull().then(refresh); // in the background: a slow network must not hold up the songbook
     addEventListener('online', () => this.pull().then(refresh));
     document.addEventListener('visibilitychange', () => { if (!document.hidden) this.pull().then(refresh); });
-    setInterval(() => { if (this.remote && !document.hidden && openSession()) this.pull().then(refresh); }, 20000);
+    setInterval(() => { if (!document.hidden && openSession()) this.pull().then(refresh); }, 10000);
   },
-  async saveLocal() { await A.dbSet('martelo-docs', this.docs); },
-  api(q, opt = {}) {
-    const ac = new AbortController(), t = setTimeout(() => ac.abort(), 8000);
-    return fetch(this.remote.url.replace(/\/+$/, '') + '/rest/v1/martelo_docs' + q, { ...opt, signal: ac.signal, headers: { apikey: this.remote.key, Authorization: 'Bearer ' + this.remote.key, 'Content-Type': 'application/json', ...(opt.headers || {}) } })
-      .then(r => { if (!r.ok) throw new Error(r.status); return r; }).finally(() => clearTimeout(t));
+  async saveLocal() {
+    const a = await A.dbSet('martelo-docs', this.docs), b = await A.dbSet('martelo-sync', { dirty: [...this.dirty], since: this.since, epoch: this.epoch });
+    return (this.ok = a !== false && b !== false);
   },
-  // fetch, merge, and send back whatever the server is missing (including changes made with no reception)
-  sync(id) {
-    if (!this.remote) { this.status = 'local'; return Promise.resolve(); }
+  // send what changed here, take what changed there; both sides merge the same way
+  pull() {
+    if (!this.user) return Promise.resolve();
     const run = async () => {
       try {
-        const rows = await (await this.api('?select=id,data' + (id ? '&id=eq.' + encodeURIComponent(id) : ''))).json();
-        const seen = {}; let changed = false;
-        for (const { id: k, data } of rows) {
-          seen[k] = stable(data);
-          const mine = this.docs[k];
-          if (!mine) { this.docs[k] = upgrade(data); changed = true; continue; }
-          const m = merge(mine, data);
-          if (stable(m) !== stable(mine)) { Object.keys(mine).forEach(x => delete mine[x]); Object.assign(mine, m); changed = true; }
+        for (let round = 0; round < 6; round++) {
+          const ids = [...this.dirty].filter(id => this.docs[id]).slice(0, 200), before = {}; ids.forEach(id => before[id] = stable(this.docs[id]));
+          const ac = new AbortController(), t = setTimeout(() => ac.abort(), 15000);
+          let r; try { r = await fetch('api/sync', { method: 'POST', signal: ac.signal, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ since: this.since, epoch: this.epoch, docs: ids.map(id => this.docs[id]) }) }); if (r.ok) r = await r.json(); else { this.status = r.status === 401 ? 'login' : 'offline'; return; } } finally { clearTimeout(t); }
+          // the server was rebuilt or restored from a backup: give it everything this phone has
+          if (this.epoch && (r.epoch !== this.epoch || r.rev < this.since)) Object.keys(this.docs).forEach(id => this.dirty.add(id));
+          for (const id of [...ids, ...r.refused]) if (r.refused.includes(id)) this.dirty.delete(id);
+          for (const d of r.docs) {
+            const mine = this.docs[d.id];
+            if (!mine) { this.docs[d.id] = upgrade(d); this.changed = true; continue; }
+            const m = merge(mine, d), was = stable(mine), now = stable(m);
+            if (now !== was) { Object.keys(mine).forEach(x => delete mine[x]); Object.assign(mine, m); this.changed = true; }
+            if (now === stable(d)) this.dirty.delete(d.id); else this.dirty.add(d.id);
+          }
+          this.since = r.rev; this.epoch = r.epoch; this.status = 'synced';
+          if (r.members) ls.set('members', [...new Set([...r.members, ...ls.get('members', [])])]);
+          await this.saveLocal();
+          if (!this.dirty.size) return;
         }
-        const send = Object.values(this.docs).filter(d => (!id || d.id === id) && seen[d.id] !== stable(d));
-        if (send.length) await this.api('', { method: 'POST', headers: { Prefer: 'resolution=merge-duplicates' }, body: JSON.stringify(send.map(d => ({ id: d.id, kind: d.kind, data: d, updated_at: new Date().toISOString() }))) });
-        if (changed) await this.saveLocal();
-        this.status = 'synced'; this.changed = this.changed || changed;
       } catch (e) { this.status = 'offline'; }
     };
     return (this.busy = this.busy.then(run, run));
   },
-  pull() { return this.sync(); },
   list(kind) { return Object.values(this.docs).filter(d => d.kind === kind && !d.deleted); },
   get(id) { const d = this.docs[id]; return d && !d.deleted ? d : undefined; },
   async put(doc, ...fields) {
     doc.updated = Date.now(); doc.f = doc.f || {}; fields.forEach(k => doc.f[k] = doc.updated);
-    this.docs[doc.id] = doc; await this.saveLocal(); this.sync(doc.id).then(refresh);
+    this.docs[doc.id] = doc; this.dirty.add(doc.id); await this.saveLocal(); this.pull().then(refresh);
     return doc;
   },
   async del(id) { const d = this.docs[id]; if (d) { d.deleted = true; await this.put(d, 'deleted'); } }
 };
+
+// ================= songs added by the band =================
+const songList = () => Store.list('song').map(d => ({ id: +d.id.slice(5), title: d.title || '', artist: d.artist || '', key: d.key || '', text: d.text || '', mine: true, page: 0 })).sort((a, b) => a.id - b.id);
+async function saveSong(s) {
+  const id = 'song_' + s.id, d = Store.docs[id] || { id, kind: 'song' };
+  Object.assign(d, { title: s.title, artist: s.artist, key: s.key, text: s.text }); delete d.deleted;
+  await Store.put(d, 'title', 'artist', 'key', 'text', 'deleted'); A.setMine(songList()); return Store.ok;
+}
+async function delSong(id) { await Store.del('song_' + id); A.setMine(songList()); }
+
 // redraw after a sync, but never under someone's fingers
 let redraw = null;
 function refresh() {
   if (!Store.changed || document.querySelector('.sheetbg') || document.activeElement?.matches?.('input,textarea')) return;
-  Store.changed = false; if (redraw) { const y = scrollY; redraw(); scrollTo(0, y); }
+  Store.changed = false; A.setMine(songList()); if (redraw) { const y = scrollY; redraw(); scrollTo(0, y); }
 }
 const bottles = s => Math.max(0, Object.values(s.cnt || {}).reduce((a, c) => a + (c.n || 0), 0));
 const attend = s => Object.keys(s.att || {}).filter(m => s.att[m].on);
@@ -140,6 +128,8 @@ body.withtabs #list{padding-bottom:90px}
 .muted{color:var(--mute);font-size:14px}
 .sbar{position:sticky;bottom:72px;margin:18px 10px 0;background:var(--acc2);color:#fff;border-radius:16px;padding:10px 12px;display:flex;align-items:center;gap:8px}
 .sbar span{flex:1;font-size:14px}
+.lrow{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.lrow b{flex:1 0 76px;direction:ltr;text-align:right}.lrow a,.lrow button{display:inline-grid;place-items:center;min-height:48px;padding:0 14px;border-radius:12px;background:var(--chip);color:inherit;text-decoration:none;font-size:16px}.lrow .big{background:var(--acc);color:light-dark(#fff,#1a0f14)}
+#player{position:relative;padding:10px 12px 0}#player iframe{display:block;width:100%;border:0;border-radius:14px}#plx{position:absolute;top:16px;left:18px;z-index:2;opacity:.9}
 button:disabled{opacity:.35}
 .plays .stars{color:var(--acc);font-weight:700;padding:0 10px}
 .sbar button{background:#fff6ea;color:#7a1730;font-weight:700}
@@ -207,7 +197,7 @@ function setTab(v) {
 }
 
 // ================= session =================
-const openSession = () => Store.list('session').find(s => s.open);
+const openSession = () => Store.list('session').filter(s => s.open).sort((a, b) => a.id < b.id ? 1 : -1)[0]; // two opened at once: every phone picks the same one
 const members = () => {
   const set = new Set(ls.get('members', []));
   Store.list('session').forEach(s => Object.keys(s.att || {}).forEach(m => set.add(m)));
@@ -274,7 +264,10 @@ function summary(s) {
     s.notes && `\n${s.notes}`].filter(Boolean).join('\n');
 }
 function syncNote() {
-  return Store.remote ? (Store.status === 'synced' ? '✓ מסונכרן עם כל החבר\'ה' : '⚠ אין חיבור – נשמר בטלפון ויסתנכרן אחר כך') : 'כרגע נשמר רק בטלפון הזה (החיבור המשותף עוד לא הוגדר).';
+  if (!SERVER) return 'נשמר רק בטלפון הזה.';
+  if (Store.status === 'login') return '⚠ צריך להתחבר מחדש. מה שרשמת נשמר בטלפון. <a href="#login" style="color:inherit">התחבר</a>';
+  if (Store.status === 'offline') return '⚠ אין חיבור לשרת. הכול נשמר בטלפון ויישלח כשיחזור.';
+  return Store.status === 'synced' ? "✓ מסונכרן עם כל החבר'ה" : 'מתחבר…';
 }
 
 // rating bottom sheet: each player rates for himself, the app shows the average
@@ -312,6 +305,44 @@ function onSong(cur) {
     await Store.put(s); onSong(cur); rateSheet(s, k, () => onSong(cur));
   };
   if ($('sbrate')) $('sbrate').onclick = () => rateSheet(s, p.key, () => onSong(cur));
+}
+
+// ================= play along with the original =================
+const linkId = s => 'link_' + A.keyOf(s).replace(/[^a-z0-9]+/g, '-').slice(0, 80);
+const ytId = u => (String(u).match(/(?:youtu\.be\/|youtube\.com\/(?:watch\?(?:[^#\s]*&)?v=|shorts\/|live\/|embed\/))([\w-]{11})(?![\w-])/) || [])[1];
+const spId = u => (String(u).match(/open\.spotify\.com\/(?:intl-[a-z]+\/)?track\/([A-Za-z0-9]{22})/) || [])[1];
+function closePlayer() { $('player').replaceChildren(); $('player').classList.add('hide'); }
+function playHere(kind, id) {
+  A.mic(false); // stops the batucada
+  $('player').innerHTML = `<button class="ghost" id="plx" aria-label="סגור את הנגן">✕</button>` + (kind === 'yt'
+    ? `<iframe title="YouTube" style="aspect-ratio:16/9" src="https://www.youtube.com/embed/${id}?playsinline=1&rel=0" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>`
+    : `<iframe title="Spotify" style="height:152px" src="https://open.spotify.com/embed/track/${id}" allow="autoplay; encrypted-media; fullscreen"></iframe>`);
+  $('player').classList.remove('hide'); $('plx').onclick = closePlayer; scrollTo(0, 0);
+}
+function listenSheet(cur, st) {
+  const doc = Store.get(linkId(cur)) || {}, yt = ytId(doc.yt), sp = spId(doc.sp), q = encodeURIComponent((cur.title + ' ' + cur.artist).replace(/\//g, ' '));
+  const wrap = document.createElement('div'); wrap.className = 'sheetbg';
+  const row = (name, id, kind, url, find) => `<div class="lrow"><b>${name}</b>${id && LIVE ? `<button class="big" data-here="${kind}">▶ נגן כאן</button>` : ''}<a class="ghost" href="${id ? url : find}" target="_blank" rel="noopener">${id ? 'פתח באפליקציה' : 'חפש את השיר'}</a></div>`;
+  wrap.innerHTML = `<div class="sheetbox" role="dialog" aria-label="לנגן עם המקור"><h3>${h(cur.title)}</h3>
+    ${row('YouTube', yt, 'yt', 'https://www.youtube.com/watch?v=' + yt, 'https://www.youtube.com/results?search_query=' + q)}
+    ${row('Spotify', sp, 'sp', 'https://open.spotify.com/track/' + sp, 'https://open.spotify.com/search/' + q)}
+    ${st ? '<p class="muted" style="margin:0">שינית את הטון, וההקלטה בדרך כלל בטון המקורי. "טון מקורי" נמצא תחת ⋯.</p>' : ''}
+    <div><label class="muted" for="lurl">מצאת ביצוע טוב? הדבק קישור, ובפעם הבאה הוא ינגן ישר מכאן${SERVER ? " אצל כל החבר'ה" : ''}.</label><div class="row" style="margin-top:6px;flex-wrap:nowrap"><input class="fld" id="lurl" type="url" dir="ltr" placeholder="youtu.be/…  /  open.spotify.com/track/…"><button class="ghost" data-save>שמור</button></div><p class="muted" id="lmsg" role="status" style="margin:6px 0 0"></p></div>
+    <button class="ghost" data-x>סגור</button></div>`;
+  document.body.appendChild(wrap);
+  wrap.onclick = async e => {
+    const t = e.target, here = t.closest('[data-here]');
+    if (t === wrap || t.closest('[data-x]')) return wrap.remove();
+    if (here) { wrap.remove(); return playHere(here.dataset.here, here.dataset.here === 'yt' ? yt : sp); }
+    if (t.closest('a')) return A.mic(false);
+    if (t.closest('[data-save]')) {
+      const u = $('lurl').value, y = ytId(u), p = spId(u);
+      if (!y && !p) { $('lmsg').textContent = 'צריך קישור לסרטון ביוטיוב או לשיר (track) בספוטיפיי.'; return; }
+      const d = Store.docs[linkId(cur)] || { id: linkId(cur), kind: 'link', key: A.keyOf(cur) }; delete d.deleted;
+      if (y) d.yt = 'https://youtu.be/' + y; else d.sp = 'https://open.spotify.com/track/' + p;
+      await Store.put(d, y ? 'yt' : 'sp', 'deleted'); wrap.remove(); listenSheet(cur, st);
+    }
+  };
 }
 
 // ================= setlists =================
@@ -422,10 +453,9 @@ function renderMore() {
   <div class="card"><h3>💾 גיבוי והעברה</h3><p class="muted" style="margin:0 0 8px">ישיבות, סטים, מועדפים והשירים שהוספת. מעתיקים כאן ומדביקים בטלפון או בדפדפן אחר.</p>
     <div class="row"><button class="ghost" id="bkcopy">העתק גיבוי</button><button class="ghost" id="bkload">שחזר מהתיבה</button></div>
     <textarea class="fld" id="bktext" dir="ltr" aria-label="טקסט הגיבוי" style="min-height:70px;margin-top:8px;padding:10px"></textarea><p class="muted" id="bkmsg" role="status" style="margin:6px 0 0"></p></div>
-  <div class="card"><h3>🔗 חיבור משותף לחבר'ה</h3><p class="muted" style="margin:0 0 8px">${syncNote()}</p>
-    <input class="fld" id="supurl" dir="ltr" placeholder="Supabase URL" value="${h(Store.remote?.url || '')}" style="margin-bottom:6px">
-    <input class="fld" id="supkey" dir="ltr" placeholder="anon public key" value="${h(Store.remote?.key || '')}">
-    <div class="row" style="margin-top:8px"><button class="ghost" id="supsave">שמור ובדוק</button><span class="muted" id="supmsg"></span></div></div>`;
+  ${SERVER ? `<div class="card"><h3>👤 ${h(Store.user || '')}</h3><p class="muted" style="margin:0 0 10px">${syncNote()}</p>
+    <form id="pwform"><input class="fld" type="text" autocomplete="username" value="${h(Store.user || '')}" hidden><input class="fld" id="pwold" type="password" autocomplete="current-password" placeholder="סיסמה נוכחית" aria-label="סיסמה נוכחית" dir="ltr" style="margin-bottom:6px"><input class="fld" id="pwnew" type="password" autocomplete="new-password" minlength="8" placeholder="סיסמה חדשה, 8 תווים לפחות" aria-label="סיסמה חדשה" dir="ltr">
+    <div class="row" style="margin-top:8px"><button class="ghost">החלף סיסמה</button><button type="button" class="ghost" id="logout">התנתק</button><span class="muted" id="pwmsg" role="status"></span></div></form></div>` : ''}`;
   $('chpl').onclick = () => { const u = (window.prompt ? null : null); const inp = document.createElement('input'); inp.className = 'fld'; inp.placeholder = 'הדבק קישור לפלייליסט'; inp.value = pl; $('chpl').replaceWith(inp); inp.focus(); inp.onchange = () => { if (/open\.spotify\.com\/playlist\//.test(inp.value)) { ls.set('spotify', inp.value.trim()); renderMore(); } }; };
   setupTuner(); setupRecorder();
   $('bkcopy').onclick = async () => {
@@ -437,17 +467,22 @@ function renderMore() {
     let d; try { d = JSON.parse($('bktext').value); if (d.app !== 'martelo') throw 0; } catch (e) { $('bkmsg').textContent = 'זה לא גיבוי תקין. הדבק את כל הטקסט שהועתק.'; return; }
     for (const [k, x] of Object.entries(d.docs || {})) if (x && x.id === k && x.kind) Store.docs[k] = Store.docs[k] ? merge(Store.docs[k], x) : upgrade(x);
     ls.set('members', [...new Set([...ls.get('members', []), ...(d.members || [])])]);
-    await Store.saveLocal(); const n = await A.restore(d); Store.pull();
+    Object.keys(d.docs || {}).forEach(k => Store.docs[k] && Store.dirty.add(k)); await Store.saveLocal(); A.setMine(songList()); const n = await A.restore(d); Store.pull();
     $('bkmsg').textContent = `✓ שוחזר: ${Store.list('session').length} ישיבות, ${n} שירים חדשים.`;
   };
-  $('supsave').onclick = async () => {
-    const url = $('supurl').value.trim(), key = $('supkey').value.trim();
-    if (!url || !key) { ls.set('supa', null); Store.remote = null; $('supmsg').textContent = 'נותק – שמירה מקומית בלבד.'; return; }
-    ls.set('supa', { url, key }); Store.remote = { url, key }; $('supmsg').textContent = 'בודק…';
-    await Store.pull();
-    if (Store.status === 'synced') { $('supmsg').textContent = '✓ מחובר ומסונכרן'; }
-    else $('supmsg').textContent = '✗ החיבור נכשל – בדוק כתובת ומפתח';
-  };
+  if (SERVER) {
+    $('pwform').onsubmit = async e => {
+      e.preventDefault(); const say = t => { $('pwmsg').textContent = t; };
+      if ($('pwnew').value.length < 8) return say('הסיסמה החדשה קצרה מדי.');
+      try { const r = await A.api('password', { old: $('pwold').value, next: $('pwnew').value }); say(r.ok ? '✓ הוחלפה' : r.status === 403 ? 'הסיסמה הנוכחית לא נכונה.' : r.status === 429 ? 'יותר מדי ניסיונות. נסה בעוד רבע שעה.' : 'לא הצליח. נסה שוב.'); if (r.ok) { $('pwold').value = $('pwnew').value = ''; } } catch (_) { say('אין חיבור לשרת.'); }
+    };
+    $('logout').onclick = async e => {
+      await Store.pull();
+      if (Store.dirty.size && e.target.dataset.sure !== '1') { e.target.dataset.sure = '1'; e.target.textContent = 'בכל זאת התנתק'; $('pwmsg').textContent = 'יש דברים שעוד לא נשלחו לשרת, והם יימחקו מהטלפון.'; return; }
+      try { await A.api('logout', {}); } catch (_) { $('pwmsg').textContent = 'אין חיבור לשרת.'; return; }
+      Store.user = null; ls.set('user', null); ls.set('me', ''); await A.wipe(); location.replace(location.pathname);
+    };
+  }
 }
 
 let tun = null;
@@ -559,5 +594,6 @@ function route(hash) {
   if (v === 'session') renderSession(); else if (v === 'setlist') renderSetlist(); else if (v === 'fame') renderFame(); else renderMore();
   return true;
 }
-window.Proj = { Store, merge, stable, backTo: () => from, route, onSong, nextInSet, setTab, ready: Store.load() };
+window.Proj = { listen: listenSheet, closePlayer, songList, saveSong, delSong,
+  async signIn(r) { ls.set('user', r.name); if (!ls.get('me', '')) ls.set('me', r.name); ls.set('members', [...new Set([...r.members, ...ls.get('members', [])])]); Store.user = r.name; Store.status = 'local'; await Store.pull(); Store.changed = false; A.setMine(songList()); }, Store, merge, stable, backTo: () => from, route, onSong, nextInSet, setTab, ready: Store.load() };
 })();

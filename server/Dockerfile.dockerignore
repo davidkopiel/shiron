@@ -1,0 +1,12 @@
+**
+!index.html
+!*.js
+!manifest.webmanifest
+!icon-*.png
+!data/**
+!ocr/**
+!server/package.json
+!server/package-lock.json
+!server/db.js
+!server/server.js
+!server/cli.js
