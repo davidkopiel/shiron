@@ -189,6 +189,7 @@ body.stage .sheet{padding-top:16px}
   <div class="scan"><label class="pick" id="scanlab">📷 צלם או בחר דף<input id="scanf" type="file" accept="image/*" multiple class="hide"></label><span class="tip" id="scanmsg" role="status">דף מודפס, צילום ישר ומואר. הסריקה נעשית בטלפון עצמו.</span></div>
   <div class="bar hide" id="scanbar"><i></i></div>
   <div id="scanimg" class="hide"></div>
+  <div class="scan"><button type="button" class="pick" id="pasteb">📋 הדבק מהלוח</button><span class="tip" id="pastemsg" role="status">העתקת אקורדים מאתר? לחיצה אחת מדביקה, מנקה וממלאת את הפרטים.</span><button type="button" class="ghost hide" id="pasteraw">החזר את הטקסט המקורי</button></div>
   <p class="tip">או הדבק כאן את האקורדים, למשל מ‑Cifra Club: שורת אקורדים מעל שורת מילים. האפליקציה תזהה לבד את שורות האקורדים כדי שתוכל לעשות להן טרנספוזיציה.</p>
   <textarea id="etext" spellcheck="false" placeholder="Tom: C&#10;&#10;C        G7&#10;Linha da letra..."></textarea>
   <p class="tip" id="emsg" role="alert"></p>
@@ -330,8 +331,10 @@ function parsePasted(text) {
   const out = lines.map(t => {
     const km = t.match(/^\s*Tom\s*:\s*(\S+)/i); if (km) key = km[1];
     if (!t.trim()) return { t: '', kind: 'gap' };
-    return { t, kind: P.LABEL_RE.test(t.trim()) ? 'label' : P.isChordLine(t) ? 'chord' : 'lyric' };
+    const head = t.match(/^\s*[^\s:][^:]{0,40}:(.*)$/);
+    return { t, kind: P.LABEL_RE.test(t.trim()) ? 'label' : P.isChordLine(t) ? 'chord' : head && (!head[1].trim() || P.isChordLine(head[1])) ? 'label' : 'lyric' };
   });
+  out.forEach((l, i) => { if (l.kind === 'label' && /:\s*$/.test(l.t) && out[i - 1]?.kind === 'chord') l.kind = 'lyric'; }); // a sung line that ends with a colon
   return { lines: out, key };
 }
 const lineCache = new Map();
@@ -373,7 +376,27 @@ $('edel').addEventListener('click', async () => {
   $('edel').dataset.sure = ''; $('edel').textContent = 'מחק שיר'; location.hash = '';
 });
 let scanning = 0;
-function clearScan() { scanning++; $('scanimg').querySelectorAll('img').forEach(i => URL.revokeObjectURL(i.src)); $('scanimg').replaceChildren(); $('scanimg').classList.add('hide'); $('scanbar').classList.add('hide'); $('scanlab').style.opacity = ''; $('scanf').disabled = false; $('scanmsg').textContent = 'דף מודפס, צילום ישר ומואר. הסריקה נעשית בטלפון עצמו.'; $('emsg').textContent = ''; }
+function clearScan() { scanning++; $('scanimg').querySelectorAll('img').forEach(i => URL.revokeObjectURL(i.src)); $('scanimg').replaceChildren(); $('scanimg').classList.add('hide'); $('scanbar').classList.add('hide'); $('scanlab').style.opacity = ''; $('scanf').disabled = false; $('scanmsg').textContent = 'דף מודפס, צילום ישר ומואר. הסריקה נעשית בטלפון עצמו.'; $('emsg').textContent = ''; $('pasteraw').classList.add('hide'); $('pastemsg').textContent = 'העתקת אקורדים מאתר? לחיצה אחת מדביקה, מנקה וממלאת את הפרטים.'; }
+let rawPaste = '';
+function takePaste(raw) {
+  const had = $('etext').value.trim(), r = P.cleanPaste(raw), { lines, key } = parsePasted(r.text);
+  const chords = lines.filter(l => l.kind === 'chord' || (l.kind === 'label' && !/^\s*tom/i.test(l.t))).flatMap(l => l.t.split(/[\s^]+/)).filter(P.isChord).length;
+  rawPaste = had ? '' : raw; $('etext').value = had ? $('etext').value.replace(/\s+$/, '') + '\n\n' + r.text : r.text; $('etext').scrollTop = 0;
+  if (!$('etitle').value) $('etitle').value = r.title; if (!$('eartist').value) $('eartist').value = r.artist;
+  const sure = r.key || key, guess = sure ? '' : P.guessKey(r.text.split('\n')); if (!$('ekey').value) $('ekey').value = sure || guess;
+  $('pasteraw').classList.toggle('hide', !rawPaste || rawPaste.trim() === r.text.trim());
+  $('pastemsg').textContent = !chords ? 'הדבקתי, אבל לא זיהיתי אקורדים. בדוק שהעתקת את הקיפרה עצמה.' : [`✓ ${chords} אקורדים`, r.tabs && 'הסרתי טאבים', guess && `הטון (${guess}) הוא ניחוש, בדוק אותו`, !$('etitle').value && 'חסר שם לשיר'].filter(Boolean).join(' · ') + '.';
+  $('emsg').textContent = '';
+}
+$('pasteb').addEventListener('click', async () => {
+  let t; try { t = await navigator.clipboard.readText(); } catch (e) { $('pastemsg').textContent = 'הדפדפן לא נתן גישה ללוח. לחץ לחיצה ארוכה בתיבה ובחר "הדבק", וזה ינוקה אותו דבר.'; return; }
+  if (t.trim()) takePaste(t); else $('pastemsg').textContent = 'הלוח ריק. העתק קודם את האקורדים מהאתר.';
+});
+$('etext').addEventListener('paste', e => { // the ordinary paste into an empty box gets the same treatment
+  const t = e.clipboardData?.getData('text/plain') || ''; if ($('etext').value.trim() || t.split('\n').length < 4) return;
+  e.preventDefault(); takePaste(t);
+});
+$('pasteraw').addEventListener('click', () => { $('etext').value = rawPaste; $('pasteraw').classList.add('hide'); $('pastemsg').textContent = 'הטקסט המקורי חזר.'; });
 $('scanf').addEventListener('change', async e => {
   const files = [...e.target.files]; e.target.value = ''; if (!files.length) return;
   const my = ++scanning, bar = $('scanbar').firstElementChild, say = t => { $('scanmsg').textContent = t; };
@@ -501,7 +524,7 @@ function drawSheet() {
 }
 let chOpen = ls.get('chOpen', true), lastW = innerWidth;
 function drawStrip() {
-  const names = [...new Set(shownLines().filter(l => l.kind !== 'lyric').flatMap(l => l.t.split(/[\s^]+/)).filter(P.isChord).map(x => x.replace(/^\((.*)\)$/, '$1')))];
+  const names = [...new Set(shownLines().filter(l => l.kind !== 'lyric' && !/^\s*tom\b/i.test(l.t)).flatMap(l => l.t.split(/[\s^]+/)).filter(P.isChord).map(x => x.replace(/^\((.*)\)$/, '$1')))];
   $('chstrip').innerHTML = names.map(n => { const f = Chords.shapes(n)[0]; return f ? `<button data-c="${esc(n)}">${esc(n)}${Chords.svg(f, 58)}</button>` : ''; }).join('') || '<span class="small">אין אקורדים בשיר הזה</span>';
 }
 function setStrip() { $('chstrip').classList.toggle('hide', !chOpen); $('chtog').classList.toggle('on', chOpen); $('chtog').setAttribute('aria-pressed', chOpen); if (chOpen && cur) drawStrip(); }

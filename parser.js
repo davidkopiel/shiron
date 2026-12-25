@@ -192,13 +192,74 @@
           debt += nt.length - tok.length; if (debt < 0) { out += ' '.repeat(-debt); debt = 0; }
           tok = nt;
         }
-        if (!seenColon && tok.endsWith(':')) seenColon = true;
+        if (!seenColon && /[:\]]$/.test(tok)) seenColon = true;
         out += tok;
       }
     }
     return out;
   }
 
-  root.ChordParser = { LABEL_RE, parseBook, isChord, isChordLine, transposeLine, transposeChord, norm };
+  // ---------- text copied from a chord site ----------
+  const TAB = /^\s*[A-Ga-g][#b]?\s?[|:]?[-|\d].*-{3,}|^[\s|]*[-\d|hpbrx~/\\()]*-{5,}[-\d|hpbrx~/\\()\s]*$/;
+  const JUNK = /^(cifra ?club|cifra: .*|selo cifra ?club.*|esta cifra foi revisada.*|[\d.,]+( mil| mi)?( de)? (exibi[cç][oõ]es|acessos|visualiza[cç][oõ]es).*|exibi[cç][oõ]es.*|adicionar [aà].*|favoritar.*|favoritos|imprimir|baixar.*|compartilhar.*|tamanho.*|(auto )?rolagem.*|restaurar|simplificar.*|ocultar .*|exibir .*|mostrar .*|entrar|cadastr.*|buscar.*|videoaula.*|assine.*|parte \d+ de \d+|menu|in[ií]cio|afinador|metr[oô]nomo|dicion[aá]rio.*|editar.*|enviar.*|corrigir.*|vers[aã]o.*|viol[aã]o( e guitarra)?|cavaco|cavaquinho|ukulele|teclado|baixo|guitarra)$/i;
+  const TAIL = /^(composi[cç][aã]o( de)?\b|colabora[cç][aã]o e revis[aã]o|coment[aá]rios|outros v[ií]deos|aprenda a tocar|mais acessad|m[uú]sicas relacionadas|voc[eê] tamb[eé]m|artistas relacionados)/i;
+  const LEGEND = /^\s*[A-G][^\s=]*\s*[=:]\s*[xX\d][xX\d\s-]{3,}$/;
+  function cleanPaste(raw) {
+    let L = raw.replace(/\r/g, '').replace(ZW, '').replace(/[\u00a0\u2007\u202f]/g, ' ').replace(/\t/g, '    ').split('\n').map(l => l.replace(/\s+$/, ''));
+    const res = { title: '', artist: '', key: '', tabs: 0, junk: 0 };
+    const isTom = l => /^\s*tom\s*:/i.test(l);
+    const starts = l => isTom(l) || /^\s*\[[^\]]+\]/.test(l) || LABEL_RE.test(l.trim()) || isChordLine(l) || TAB.test(l);
+    const first = L.findIndex(starts);
+    if (first < 0) return { ...res, text: raw.trim() }; // no chords here: leave it as it came
+    // what comes before the music: site buttons, then usually title and artist
+    const head = L.slice(0, first).filter(l => l.trim()), names = head.filter(l => !JUNK.test(l.trim())).map(l => l.trim());
+    const site = names.length < head.length || isTom(L[first]);
+    if (names.length && names.length <= 2 && site && names.every(n => n.length < 80)) {
+      const one = names.length === 1 ? names[0].split(/\s+[-–—]\s+/) : names;
+      res.title = one[0]; res.artist = one[1] || ''; L = L.slice(first);
+    } else L = L.filter((l, i) => i >= first || !JUNK.test(l.trim()));
+    let music = 0; const end = L.findIndex(l => { if (isChordLine(l)) music++; return music > 1 && TAIL.test(l.trim()); });
+    if (end > 0) { res.junk += L.length - end; L = L.slice(0, end); }
+    const out = [], heads = new Set(); // only headings that were in [brackets] may be dropped later
+    for (let l of L) {
+      const t = l.trim();
+      if (TAB.test(l) && !isChordLine(l)) { res.tabs++; continue; }
+      if (t && (JUNK.test(t) || LEGEND.test(l))) { res.junk++; continue; }
+      const s = l.match(/^\s*\[([^\]]+)\]\s*(.*)$/);
+      if (s && !s[2]) heads.add(out.length);
+      if (s) l = s[1].replace(/^tab\s*[-–]\s*/i, '').trim() + ':' + (s[2] ? ' ' + s[2] : '');
+      if (!l.trim() && (!out.length || !out[out.length - 1].trim())) continue;
+      out.push(l);
+    }
+    // a heading whose tab was removed has nothing left under it
+    for (let i = out.length - 1; i >= 0; i--) if (heads.has(i)) { let j = i + 1; while (j < out.length && !out[j].trim()) j++; if (j === out.length || heads.has(j)) for (let q = i; q < j; q++) out[q] = null; }
+    for (let i = out.length - 1; i >= 0; i--) if (out[i] === null) out.splice(i, 1);
+    while (out.length && !out[out.length - 1].trim()) out.pop();
+    const k = out.find(isTom), shape = k && k.match(/acordes no tom d[eo]\s+([A-G][#b]?m?)/i); // with a capo the written chords are in another key
+    res.key = shape ? shape[1] : k ? (k.match(/:\s*([A-G][#b]?m?)/) || [])[1] || '' : '';
+    if (shape) out[out.indexOf(k)] = 'Tom: ' + res.key;
+    return { ...res, text: out.join('\n') };
+  }
+  // most likely key, from how well the chords fit each scale and where the song starts and ends
+  function guessKey(lines) {
+    const seq = lines.filter(isChordLine).flatMap(l => l.replace(/ˆ/g, '^').split(/[\s^]+/)).filter(isChord).map(c => { const m = c.match(/^\(?([A-G][#b]?)(.*)/); return { n: m[1], r: IDX[m[1]], min: /^m(?!aj)/.test(m[2]), dim: /[º°]|dim|m7\(b5\)/.test(m[2]), dom: /^7(?!M)/.test(m[2]) }; });
+    if (seq.length < 4) return '';
+    const MAJ = { 0: 'M', 2: 'm', 4: 'm', 5: 'M', 7: 'D', 9: 'm' }, MIN = { 0: 'm', 3: 'M', 5: 'm', 7: 'D', 8: 'M', 10: 'M' };
+    let best = null;
+    for (let r = 0; r < 12; r++) for (const [min, sc] of [[false, MAJ], [true, MIN]]) {
+      let s = 0;
+      seq.forEach((c, i) => {
+        const d = (c.r - r + 12) % 12, q = sc[d], fit = q === 'm' ? c.min : q && !c.min && !c.dim;
+        if (fit) s += d === 0 && !c.dom ? 2.2 : q === 'D' && c.dom ? 1.8 : 1;
+        const nx = seq[i + 1]; if (nx && q === 'D' && c.dom && nx.r === r && nx.min === min) s += 2;
+      });
+      const home = c => c.r === r && c.min === min && !c.dom;
+      if (home(seq[seq.length - 1])) s += seq.length * 0.12; if (home(seq[0])) s += seq.length * 0.12;
+      if (!best || s > best.s) best = { s, r, min };
+    }
+    const seen = seq.find(c => c.r === best.r); return (seen ? seen.n : FLAT[best.r]) + (best.min ? 'm' : '');
+  }
+
+  root.ChordParser = { cleanPaste, guessKey, LABEL_RE, parseBook, isChord, isChordLine, transposeLine, transposeChord, norm };
   if (typeof module !== 'undefined') module.exports = root.ChordParser;
 })(typeof window !== 'undefined' ? window : globalThis);
