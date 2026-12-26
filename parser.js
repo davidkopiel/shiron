@@ -199,13 +199,20 @@
     return out;
   }
 
+  // Copied text can carry characters nobody sees, or letters that only look Latin; either one hides a chord.
+  // Two invisible marks are ours: "this line is chords" and "this line is words", set by hand in the app.
+  const IS_CHORDS = '\u2063', IS_WORDS = '\u2064', ALIKE = { '\u0410': 'A', '\u0412': 'B', '\u0421': 'C', '\u0415': 'E', '\u0391': 'A', '\u0392': 'B', '\u0395': 'E', '\u266f': '#', '\u266d': 'b', '\uff03': '#' };
+  function visible(t, keepMarks) {
+    return t.replace(/[\p{Cf}\u034f\ufffc\ufe00-\ufe0f]/gu, c => keepMarks && (c === IS_CHORDS || c === IS_WORDS) ? c : '')
+      .replace(/[\u115f\u1160\u3164\u2800\p{Zs}]/gu, ' ').replace(/[\u0410\u0412\u0421\u0415\u0391\u0392\u0395\u266f\u266d\uff03]/g, c => ALIKE[c]);
+  }
   // ---------- text copied from a chord site ----------
   const TAB = /^\s*[A-Ga-g][#b]?\s?[|:]?[-|\d].*-{3,}|^[\s|]*[-\d|hpbrx~/\\()]*-{5,}[-\d|hpbrx~/\\()\s]*$/;
   const JUNK = /^(cifra ?club|cifra: .*|selo cifra ?club.*|esta cifra foi revisada.*|[\d.,]+( mil| mi)?( de)? (exibi[cç][oõ]es|acessos|visualiza[cç][oõ]es).*|exibi[cç][oõ]es.*|adicionar [aà].*|favoritar.*|favoritos|imprimir|baixar.*|compartilhar.*|tamanho.*|(auto )?rolagem.*|restaurar|simplificar.*|ocultar .*|exibir .*|mostrar .*|entrar|cadastr.*|buscar.*|videoaula.*|assine.*|parte \d+ de \d+|menu|in[ií]cio|afinador|metr[oô]nomo|dicion[aá]rio.*|editar.*|enviar.*|corrigir.*|vers[aã]o.*|viol[aã]o( e guitarra)?|cavaco|cavaquinho|ukulele|teclado|baixo|guitarra)$/i;
   const TAIL = /^(composi[cç][aã]o( de)?\b|colabora[cç][aã]o e revis[aã]o|coment[aá]rios|outros v[ií]deos|aprenda a tocar|mais acessad|m[uú]sicas relacionadas|voc[eê] tamb[eé]m|artistas relacionados)/i;
   const LEGEND = /^\s*[A-G][^\s=]*\s*[=:]\s*[xX\d][xX\d\s-]{3,}$/;
   function cleanPaste(raw) {
-    let L = raw.replace(/\r/g, '').replace(ZW, '').replace(/[\u00a0\u2007\u202f]/g, ' ').replace(/\t/g, '    ').split('\n').map(l => l.replace(/\s+$/, ''));
+    let L = visible(raw.replace(/\r/g, '')).replace(/\t/g, '    ').split('\n').map(l => l.replace(/\s+$/, ''));
     const res = { title: '', artist: '', key: '', tabs: 0, junk: 0 };
     const isTom = l => /^\s*tom\s*:/i.test(l);
     const starts = l => isTom(l) || /^\s*\[[^\]]+\]/.test(l) || LABEL_RE.test(l.trim()) || isChordLine(l) || TAB.test(l);
@@ -260,6 +267,6 @@
     const seen = seq.find(c => c.r === best.r); return (seen ? seen.n : FLAT[best.r]) + (best.min ? 'm' : '');
   }
 
-  root.ChordParser = { cleanPaste, guessKey, LABEL_RE, parseBook, isChord, isChordLine, transposeLine, transposeChord, norm };
+  root.ChordParser = { visible, IS_CHORDS, IS_WORDS, cleanPaste, guessKey, LABEL_RE, parseBook, isChord, isChordLine, transposeLine, transposeChord, norm };
   if (typeof module !== 'undefined') module.exports = root.ChordParser;
 })(typeof window !== 'undefined' ? window : globalThis);

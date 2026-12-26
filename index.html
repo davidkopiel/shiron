@@ -117,6 +117,8 @@ ul.songs{list-style:none;margin:0;padding:0 8px}
 .sheet .ch{cursor:pointer}
 .chbox{display:flex;gap:10px;overflow-x:auto;direction:ltr;justify-content:safe center}
 .chbox button{flex:none;background:var(--bg);border:1px solid var(--line);padding:8px;display:grid;justify-items:center;gap:4px;font-size:14px}
+#markbar{position:sticky;top:calc(4px + var(--sh,170px));z-index:4;display:flex;align-items:center;gap:10px;margin:8px 10px 0;padding:8px 12px;border-radius:14px;background:var(--acc2);color:#fff}#markbar span{flex:1}#markbar button{background:#fff6ea;color:#7a1730;font-weight:700}
+.sheet.marking div[data-n]{cursor:pointer;border-radius:6px;outline:1px dashed var(--line);margin-bottom:5px;padding:5px 2px}
 #unstage{display:none;position:fixed;top:calc(8px + env(safe-area-inset-top));right:8px;z-index:9;opacity:.75}
 body.stage #unstage{display:block}
 body.stage .shead,body.stage #sbar{display:none}
@@ -169,7 +171,7 @@ body.stage .sheet{padding-top:16px}
 #scanimg{max-height:38vh;overflow:auto;border:1px solid var(--line);border-radius:12px;background:var(--panel)}
 #scanimg img{display:block;width:100%}
 #edit input,#edit textarea{width:100%;border-radius:12px;border:1px solid var(--line);background:var(--panel);padding:10px 12px;font-size:16px}
-#edit textarea{min-height:46vh;font:14px/1.35 'JetBrains Mono',ui-monospace,monospace;direction:ltr;text-align:left;white-space:pre;overflow-x:auto}
+#edit textarea{min-height:46vh;font:16px/1.35 'JetBrains Mono',ui-monospace,monospace;direction:ltr;text-align:left;white-space:pre;overflow-x:auto}
 .erow{display:grid;grid-template-columns:2fr 2fr 1fr;gap:8px}
 .ebtn{display:flex;gap:8px;flex-wrap:wrap}
 .ebtn .save{background:var(--acc);color:light-dark(#fff,#1a0f14);font-weight:700;flex:1}
@@ -217,6 +219,7 @@ body.stage .sheet{padding-top:16px}
       <button id="fit" title="שובר שורות ארוכות לרוחב המסך">שבור שורות</button>
       <button id="acc" title="דיאזים / במולים">♯/♭</button>
       <button id="treset">טון מקורי</button>
+      <button id="markb" class="hide">סמן שורות אקורדים</button>
     </div>
     <div id="chstrip" class="chstrip hide"></div>
     <div id="drum" class="drum hide">
@@ -237,6 +240,7 @@ body.stage .sheet{padding-top:16px}
   </div>
   <button id="unstage" aria-label="יציאה ממצב במה">✕</button>
   <div id="player" class="hide"></div>
+  <div id="markbar" class="hide" role="status"><span>לחץ על שורה כדי להפוך אותה לאקורדים, או בחזרה למילים.</span><button id="markdone">סיום</button></div>
   <div class="sheet" id="sheet"></div>
   <div class="nav">
     <button id="prev" aria-label="השיר הקודם">›</button>
@@ -324,15 +328,17 @@ function rebuild() {
 const byId = id => songs.find(s => String(s.id) === String(id));
 // ---------- my songs ----------
 function parsePasted(text) {
-  const lines = text.replace(/\t/g, '    ').replace(/\r/g, '').split('\n').map(l => l.replace(/\s+$/, ''));
-  while (lines.length && !lines[0].trim()) lines.shift();
+  const lines = P.visible(text.replace(/\t/g, '    ').replace(/\r/g, ''), true).split('\n').map(l => l.replace(/\s+$/, ''));
+  let skip = 0; while (lines.length && !lines[0].trim()) { lines.shift(); skip++; }
   while (lines.length && !lines[lines.length - 1].trim()) lines.pop();
   let key = '';
-  const out = lines.map(t => {
+  const out = lines.map((t, i) => {
+    const n = i + skip, own = t.includes(P.IS_CHORDS) ? 'chord' : t.includes(P.IS_WORDS) ? 'lyric' : ''; t = P.visible(t);
+    if (own && t.trim()) return { t, n, kind: own, own };
     const km = t.match(/^\s*Tom\s*:\s*(\S+)/i); if (km) key = km[1];
     if (!t.trim()) return { t: '', kind: 'gap' };
-    const head = t.match(/^\s*[^\s:][^:]{0,40}:(.*)$/);
-    return { t, kind: P.LABEL_RE.test(t.trim()) ? 'label' : P.isChordLine(t) ? 'chord' : head && (!head[1].trim() || P.isChordLine(head[1])) ? 'label' : 'lyric' };
+    const head = t.match(/^\s*\[[^\]]+\](.*)$/) || t.match(/^\s*[^\s:][^:]{0,40}:(.*)$/);
+    return { t, n, kind: P.LABEL_RE.test(t.trim()) ? 'label' : P.isChordLine(t) ? 'chord' : head && (!head[1].trim() || P.isChordLine(head[1])) ? 'label' : 'lyric' };
   });
   out.forEach((l, i) => { if (l.kind === 'label' && /:\s*$/.test(l.t) && out[i - 1]?.kind === 'chord') l.kind = 'lyric'; }); // a sung line that ends with a colon
   return { lines: out, key };
@@ -378,7 +384,16 @@ $('edel').addEventListener('click', async () => {
 let scanning = 0;
 function clearScan() { scanning++; $('scanimg').querySelectorAll('img').forEach(i => URL.revokeObjectURL(i.src)); $('scanimg').replaceChildren(); $('scanimg').classList.add('hide'); $('scanbar').classList.add('hide'); $('scanlab').style.opacity = ''; $('scanf').disabled = false; $('scanmsg').textContent = 'דף מודפס, צילום ישר ומואר. הסריקה נעשית בטלפון עצמו.'; $('emsg').textContent = ''; $('pasteraw').classList.add('hide'); $('pastemsg').textContent = 'העתקת אקורדים מאתר? לחיצה אחת מדביקה, מנקה וממלאת את הפרטים.'; }
 let rawPaste = '';
+// Safari sometimes copies a link to the marked text instead of the text itself
+function linkOnly(raw) {
+  const t = raw.trim(); if (/\s/.test(t) || !/^https?:\/\/|%20/i.test(t)) return false;
+  const m = t.match(/cifraclub\.com(?:\.br)?\/([a-z0-9-]+)\/([a-z0-9-]+)/i), name = x => x.split('-').map(w => w[0] ? w[0].toUpperCase() + w.slice(1) : w).join(' ');
+  if (m) { if (!$('etitle').value) $('etitle').value = name(m[2]); if (!$('eartist').value) $('eartist').value = name(m[1]); }
+  $('pastemsg').textContent = 'הועתק קישור ולא האקורדים. סמן את האקורדים בעמוד ובחר "העתק" (לא "העתק קישור עם הדגשה"), או צלם מסך ובחר אותו ב"צלם או בחר דף".';
+  return true;
+}
 function takePaste(raw) {
+  if (linkOnly(raw)) return;
   const had = $('etext').value.trim(), r = P.cleanPaste(raw), { lines, key } = parsePasted(r.text);
   const chords = lines.filter(l => l.kind === 'chord' || (l.kind === 'label' && !/^\s*tom/i.test(l.t))).flatMap(l => l.t.split(/[\s^]+/)).filter(P.isChord).length;
   rawPaste = had ? '' : raw; $('etext').value = had ? $('etext').value.replace(/\s+$/, '') + '\n\n' + r.text : r.text; $('etext').scrollTop = 0;
@@ -393,7 +408,8 @@ $('pasteb').addEventListener('click', async () => {
   if (t.trim()) takePaste(t); else $('pastemsg').textContent = 'הלוח ריק. העתק קודם את האקורדים מהאתר.';
 });
 $('etext').addEventListener('paste', e => { // the ordinary paste into an empty box gets the same treatment
-  const t = e.clipboardData?.getData('text/plain') || ''; if ($('etext').value.trim() || t.split('\n').length < 4) return;
+  const t = e.clipboardData?.getData('text/plain') || ''; if (linkOnly(t)) { e.preventDefault(); return; }
+  if ($('etext').value.trim() || t.split('\n').length < 4) return;
   e.preventDefault(); takePaste(t);
 });
 $('pasteraw').addEventListener('click', () => { $('etext').value = rawPaste; $('pasteraw').classList.add('hide'); $('pastemsg').textContent = 'הטקסט המקורי חזר.'; });
@@ -407,6 +423,7 @@ $('scanf').addEventListener('change', async e => {
     let r = null;
     try { r = await Scan.read(files[i], p => { if (my === scanning) bar.style.width = (i + p) / files.length * 100 + '%'; }); } catch (err) { console.error(err); broke = true; }
     if (my !== scanning) return; // left the editor meanwhile
+    if (r && /cifra ?club/i.test(r.title + r.text.slice(0, 200))) { const c = P.cleanPaste([r.title, r.artist, r.text].filter(Boolean).join('\n')); Object.assign(r, { text: c.text, title: c.title, artist: c.artist }); } // a screenshot of the site
     if (!r || !r.text) { bad++; continue; }
     const im = new Image(); im.alt = 'הדף שצולם'; im.src = URL.createObjectURL(files[i]); $('scanimg').append(im); $('scanimg').classList.remove('hide');
     if (!$('etitle').value) $('etitle').value = r.title; if (!$('eartist').value) $('eartist').value = r.artist;
@@ -487,7 +504,7 @@ function transposeKey(k, st) { return k ? P.transposeChord(k, st, flats) : '—'
 function renderSong() {
   const s = cur; if (!s) return;
   const st = songPref(s).st;
-  $('st').textContent = s.title; $('sa').textContent = s.artist; $('sedit').classList.toggle('hide', !s.mine);
+  $('st').textContent = s.title; $('sa').textContent = s.artist; $('sedit').classList.toggle('hide', !s.mine); $('markb').classList.toggle('hide', !s.mine); $('markbar').style.setProperty('--sh', document.querySelector('.shead').offsetHeight + 'px');
   $('key').textContent = transposeKey(s.key, st) + (st ? (st > 0 ? ' +' : ' ') + st : '');
   $('fav').setAttribute('aria-pressed', favs.has(keyOf(s)));
   $('acc').classList.toggle('on', flats); $('acc').textContent = flats ? '♭' : '♯';
@@ -499,24 +516,24 @@ function shownLines() {
   const st = songPref(cur).st;
   return cur.lines.map(l => {
     if (l.kind !== 'chord' && l.kind !== 'label') return l;
-    return { kind: l.kind, t: P.transposeLine(l.t.replace(/ˆ/g, '^'), st, flats, l.kind === 'label') };
+    return { n: l.n, kind: l.kind, t: P.transposeLine(l.t.replace(/ˆ/g, '^'), st, flats, l.kind === 'label') };
   });
 }
 function drawSheet() {
   if (!cur) return;
   const sh = $('sheet'), L = shownLines();
   sh.style.fontSize = (document.body.classList.contains('stage') ? font + 3 : font) + 'px';
-  const row = (k, t) => `<div class="${k}">${k === 'chord' || k === 'label' ? mark(t) : esc(t)}</div>`;
-  if (!fit) sh.innerHTML = L.map(l => row(l.kind, l.t)).join('');
+  const row = (k, t, n) => `<div class="${k}"${n === undefined ? '' : ` data-n="${n}"`}>${k === 'chord' || k === 'label' ? mark(t) : esc(t)}</div>`;
+  if (!fit) sh.innerHTML = L.map(l => row(l.kind, l.t, l.n)).join('');
   else {
     sh.innerHTML = '<div><span>' + 'M'.repeat(40) + '</span></div>';
     const cols = Math.max(16, Math.floor((sh.clientWidth - 24) / (sh.querySelector('span').getBoundingClientRect().width / 40)));
     let h = '';
     for (let i = 0; i < L.length; i++) {
       const l = L[i];
-      if (l.kind === 'chord' && L[i + 1]?.kind === 'lyric') { for (const [c, w] of Chords.wrapPair(l.t, L[++i].t, cols)) h += (c ? row('chord', c) : '') + (w ? row('lyric', w) : ''); }
-      else if (l.kind === 'lyric') { for (const [, w] of Chords.wrapPair('', l.t, cols)) h += row('lyric', w); }
-      else for (const [c] of Chords.wrapPair(l.t, '', cols)) h += row(l.kind, c);
+      if (l.kind === 'chord' && L[i + 1]?.kind === 'lyric') { for (const [c, w] of Chords.wrapPair(l.t, L[++i].t, cols)) h += (c ? row('chord', c, l.n) : '') + (w ? row('lyric', w, L[i].n) : ''); }
+      else if (l.kind === 'lyric') { for (const [, w] of Chords.wrapPair('', l.t, cols)) h += row('lyric', w, l.n); }
+      else for (const [c] of Chords.wrapPair(l.t, '', cols)) h += row(l.kind, c, l.n);
     }
     sh.innerHTML = h;
   }
@@ -537,7 +554,20 @@ function chordSheet(n) {
   });
   document.body.appendChild(w);
 }
-document.addEventListener('click', e => { const c = e.target.closest('#sheet .ch, #chstrip [data-c]'); if (c) chordSheet(c.dataset.c); });
+// ---------- marking chord lines by hand, in songs the band added ----------
+let marking = false;
+function setMarking(on) { marking = on; $('sheet').classList.toggle('marking', on); $('markbar').classList.toggle('hide', !on); $('markb').classList.toggle('on', on); if (on) { setPlay(false); $('tools2').classList.add('hide'); $('more').classList.remove('on'); $('more').setAttribute('aria-expanded', false); } }
+$('markb').addEventListener('click', () => setMarking(!marking));
+$('markdone').addEventListener('click', () => setMarking(false));
+$('sheet').addEventListener('click', async e => {
+  const r = marking && cur?.mine && e.target.closest('[data-n]'); if (!r) return;
+  const n = +r.dataset.n, line = cur.lines.find(l => l.n === n); if (!line || !line.t.trim()) return;
+  const text = cur.text.replace(/\r/g, '').split('\n'), bare = text[n].replace(/[\u2063\u2064]/g, '');
+  const want = line.kind === 'chord' ? 'lyric' : 'chord', auto = parsePasted('x\n' + bare).lines[1]?.kind; // back to what the app thinks by itself: no mark needed
+  text[n] = auto === want ? bare : (want === 'chord' ? P.IS_CHORDS : P.IS_WORDS) + bare;
+  await saveMine({ ...cur, text: text.join('\n') });
+});
+document.addEventListener('click', e => { if (marking) return; const c = e.target.closest('#sheet .ch, #chstrip [data-c]'); if (c) chordSheet(c.dataset.c); });
 $('listen').addEventListener('click', () => Proj.listen(cur, songPref(cur).st));
 $('chtog').addEventListener('click', () => { chOpen = !chOpen; ls.set('chOpen', chOpen); setStrip(); });
 $('more').addEventListener('click', () => { const h = $('tools2').classList.toggle('hide'); $('more').setAttribute('aria-expanded', !h); $('more').classList.toggle('on', !h); });
@@ -604,7 +634,7 @@ document.addEventListener('pointerdown', e => { if (playing && e.target.closest(
 // ---------- routing ----------
 function show(id) { document.querySelectorAll('body > section').forEach(x => x.classList.toggle('hide', x.id !== id)); window.Proj?.setTab(id); }
 let listY = 0;
-function leaveSong() { window.Proj?.closePlayer(); Bt.stop(); setPlay(false); setStage(false); cur = null; awake(); }
+function leaveSong() { setMarking(false); window.Proj?.closePlayer(); Bt.stop(); setPlay(false); setStage(false); cur = null; awake(); }
 addEventListener('hashchange', () => document.querySelectorAll('.sheetbg').forEach(x => x.remove()));
 function route() {
   if (!songs.length || (window.MARTELO_SERVER && location.hash === '#login')) return show('load');
@@ -616,7 +646,7 @@ function route() {
     const s = byId(m[1]);
     if (s) {
       if (!$('list').classList.contains('hide')) listY = scrollY;
-      if (cur !== s) { Bt.stop(); window.Proj?.closePlayer(); }
+      if (cur !== s) { setMarking(false); Bt.stop(); window.Proj?.closePlayer(); }
       cur = s; speed = songPref(s).spd || speed; $('spd').textContent = speed; awake(); show('song'); renderSong(); renderDrum(); window.Proj?.onSong(s); scrollTo(0, 0);
       const k = keyOf(s); recent = [k, ...recent.filter(x => x !== k)].slice(0, 30); ls.set('recent', recent);
       return;

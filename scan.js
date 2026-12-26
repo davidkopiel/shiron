@@ -56,7 +56,9 @@
   // ---------- page clean-up ----------
   function flatten(d, w, h) { // darkest channel over local paper brightness: shadows go, coloured chords turn black
     const S = 32, gw = Math.ceil(w / S), gh = Math.ceil(h / S), g = new Uint8Array(w * h), out = new Uint8Array(w * h);
-    for (let i = 0, j = 0; i < g.length; i++, j += 4) g[i] = Math.min(d[j], d[j + 1], d[j + 2]);
+    let dark = 0, seen = 0; for (let j = 0; j < d.length; j += 4 * 97) { seen++; if (d[j] + d[j + 1] + d[j + 2] < 300) dark++; }
+    const neg = dark > seen * 0.6; // a dark-mode screenshot: light letters on black
+    for (let i = 0, j = 0; i < g.length; i++, j += 4) g[i] = neg ? 255 - Math.max(d[j], d[j + 1], d[j + 2]) : Math.min(d[j], d[j + 1], d[j + 2]);
     let bg = new Float32Array(gw * gh);
     for (let gy = 0; gy < gh; gy++) for (let gx = 0; gx < gw; gx++) {
       const a = []; for (let y = gy * S; y < Math.min(h, gy * S + S); y += 3) for (let x = gx * S; x < Math.min(w, gx * S + S); x += 3) a.push(g[y * w + x]);
@@ -152,8 +154,11 @@
         const cy = q.py + (q.y1 - q.y0) / 2, m = got.filter(v => { const cx = (v.x0 + v.x1) / 2; return Math.abs((v.y0 + v.y1) / 2 - cy) < RH * 0.4 && cx > q.px - 6 && cx < q.px + q.x1 - q.x0 + 6; });
         let t = m.map(v => v.text).join('');
         if (q.x1 - q.x0 < (q.y1 - q.y0) * 1.15 && t.length > 1 && /^[A-Ga-g€]+$/.test(t)) t = (t.replace(/€/g, 'C').match(/[A-G]/) || [t])[0]; // one letter-sized blob is one letter
-        const s = snap(t); Object.assign(q, { text: s.t, sure: s.sure });
+        q.raw = t;
       }
+      // "(b5)" printed a little apart belongs to the chord before it
+      for (const l of lines) if (l.got) l.got = l.got.filter((q, i, a) => { let k = i - 1; while (k >= 0 && a[k].gone) k--; const v = a[k]; if (!v || !/^[([{]/.test(q.raw) || q.x0 - v.x1 > H * 1.2 || !/^[A-G€]/i.test(v.raw)) return true; v.raw += q.raw; v.x1 = q.x1; q.gone = true; return false; });
+      for (const q of crops) { const s = snap(q.raw); Object.assign(q, { text: s.t, sure: s.sure }); }
       for (const l of lines) if (l.got) {
         const real = l.got.filter(q => q.text), good = real.filter(q => q.sure >= 0).length;
         if (good && good / real.length >= 0.5) { l.chords = true; l.ws = real.map(q => ({ text: q.sure >= 0 ? q.text : q.text, x0: q.x0, x1: q.x1, bad: q.sure < 1, conf: 90 })); }
