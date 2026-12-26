@@ -123,23 +123,41 @@ ul.songs{list-style:none;margin:0;padding:0 8px}
 body.stage #unstage{display:block}
 body.stage .shead,body.stage #sbar{display:none}
 body.stage .sheet{padding-top:16px}
-.shead{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line);padding:8px 10px}
-.srow{display:flex;align-items:center;gap:6px}
+#song{--bg:light-dark(#fffdf8,#120c10);--ink:light-dark(#1b1214,#f7efe6);--ch:light-dark(#c4120a,#ffc53d);--hl:light-dark(#ffe9b0,#38242e);--band:light-dark(#f1e6d6,#2a1c24);--sec:light-dark(#7a1730,#ff8fa8);background:var(--bg);color:var(--ink);min-height:100svh}
+.shead{position:sticky;top:0;z-index:5;background:var(--bg)}
+.srow{display:flex;align-items:center;gap:6px;padding:6px 8px;background:light-dark(#7a1730,#26161d);color:#fff6ea}
+.srow button{background:#ffffff1f;color:inherit;font-weight:700}
+#key{direction:ltr;font-size:17px;max-width:46vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.menu{padding:2px 10px 10px;border-bottom:1px solid var(--line);max-height:70svh;overflow-y:auto}
 .stitle{flex:1;padding:0 4px;direction:ltr;text-align:left}
 .stitle b,.stitle small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.stitle b{font-size:19px;font-weight:700;line-height:1.2}
-.stitle small{color:var(--mute)}
+.stitle b{font-size:18px;font-weight:700;line-height:1.2}
+.stitle small{opacity:.8;font-size:13px}
+.menu .star{font-size:20px;background:var(--chip)}
 .tools button{padding:0 9px;white-space:nowrap}
 .tools{display:flex;flex-wrap:wrap;gap:5px;margin-top:8px;align-items:center}
 .grpb{direction:ltr;display:flex;align-items:center;background:var(--chip);border-radius:12px}
 .grpb button{background:none;font-weight:700}
 .grpb span{min-width:44px;text-align:center;font:700 15px 'JetBrains Mono',monospace;direction:ltr}
 .tools .on{background:var(--acc);color:light-dark(#fff,#1a0f14)}
-.sheet{direction:ltr;text-align:left;padding:14px 12px 0;font-family:'JetBrains Mono',ui-monospace,Menlo,monospace;overflow-x:auto}
-.sheet div{white-space:pre;line-height:1.3;min-height:1.3em}
-.sheet .chord{color:var(--acc);font-weight:700}
-.sheet .label{color:var(--acc2);font-weight:700}
-.sheet .gap{min-height:.8em}
+.sheet{direction:ltr;text-align:left;padding:12px 6px 0;overflow-x:hidden;line-height:1.25}
+.pair{padding:.32em .5em .42em;border-radius:14px;margin-bottom:.42em;cursor:pointer}
+.pair .w{display:inline-block;white-space:nowrap}
+.pair .s{display:inline-block;position:relative;vertical-align:bottom;white-space:pre}
+.pair.two .s{padding-top:1.4em}
+.pair .c{position:absolute;top:0;left:0;white-space:nowrap}
+.c,.solo b,.sec i{font-weight:800;font-size:1.05em;font-style:normal;color:var(--ch)}
+.c em,.solo em,.sec em{font-style:normal;font-weight:400;opacity:.55;color:var(--ink)}
+.solo b{display:inline-block;margin-right:.8em}
+.sec{margin:.9em .5em .3em;display:flex;flex-wrap:wrap;gap:.2em .8em;align-items:center}
+.sec span{font-size:max(14px,.75em);font-weight:700;color:var(--sec);background:var(--band);padding:.3em .8em;border-radius:9px}
+.sheet .gap{height:.5em}
+.sheet .tab,.sheet.marking{font-family:'JetBrains Mono',ui-monospace,Menlo,monospace}
+.sheet .tab{white-space:pre;overflow-x:auto;font-size:.7em;padding:0 .7em}
+.sheet.marking div{white-space:pre-wrap;font-size:max(14px,.75em)}
+.sheet.marking .chord{color:var(--ch);font-weight:700}
+.pair.now{background:var(--hl)}
+.sheet.going .pair:not(.now){opacity:.8}
 .drum{max-height:56vh;overflow-y:auto;margin-top:8px;padding:10px;border-radius:14px;background:var(--panel);border:1px solid var(--line);display:grid;gap:8px}
 .drow{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
 .dplay{background:var(--acc2);color:#fff;font-weight:700;padding:0 18px}
@@ -153,12 +171,12 @@ body.stage .sheet{padding-top:16px}
 .chips button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
 .vol{display:flex;align-items:center;gap:10px;font-size:14px;color:var(--mute)}
 #dtog.on{background:var(--acc2);color:#fff}
+.nav:not(.going) .busy,.nav.going .idle{display:none}
 .nav{position:fixed;bottom:0;inset-inline:0;display:flex;gap:6px;padding:10px 8px calc(10px + env(safe-area-inset-bottom));background:var(--bg);border-top:1px solid var(--line)}
-.nav button{flex:1 0 auto;font-size:15px;padding:0 8px}
-.nav .spdg button{flex:none;min-width:36px}.nav .spdg span{min-width:22px}
-.nav #prev,.nav #next{flex:0 0 44px;font-size:22px}
+.nav button{flex:1 1 0;min-height:52px;font-size:16px;font-weight:700;padding:0 8px}
+.nav #prev,.nav #next,.nav .busy{flex:0 0 52px;font-size:24px}
 .nav button{white-space:nowrap}.dmini.on{background:var(--acc2);color:#fff}
-.nav .play{flex:1.4;background:var(--acc);color:light-dark(#fff,#1a0f14);font-weight:700}
+.nav .play{flex:1.6;background:var(--ch);color:light-dark(#fff,#1a0f14);font-weight:700}
 </style>
 <style>
 #edit{padding:12px 16px 40px;display:grid;gap:10px}
@@ -203,23 +221,25 @@ body.stage .sheet{padding-top:16px}
     <div class="srow">
       <button id="back" aria-label="חזרה לרשימה">→</button>
       <div class="stitle"><b id="st"></b><small id="sa"></small></div>
-      <button id="sedit" class="hide" aria-label="ערוך שיר">✎</button>
-      <button id="fav" class="star" aria-pressed="false" aria-label="מועדף">★</button>
-      <button id="more" aria-label="עוד הגדרות" aria-expanded="false">⋯</button>
+      <button id="key" aria-label="טון והגדרות">C</button>
+      <button id="more" aria-label="תפריט השיר" aria-expanded="false" aria-controls="menu">⋯</button>
+    </div>
+    <div id="menu" class="menu hide">
+    <div class="tools">
+      <div class="grpb" title="טון"><button id="tdn" aria-label="חצי טון למטה">−½</button><span>טון</span><button id="tup" aria-label="חצי טון למעלה">+½</button></div>
+      <button id="treset">טון מקורי</button>
+      <button id="acc" title="דיאזים / במולים">♯/♭</button>
+      <div class="grpb" title="גודל"><button id="fdn" aria-label="הקטן טקסט">A−</button><button id="fup" aria-label="הגדל טקסט">A+</button></div>
     </div>
     <div class="tools">
-      <div class="grpb" title="טון"><button id="tdn" aria-label="חצי טון למטה">−½</button><span id="key">C</span><button id="tup" aria-label="חצי טון למעלה">+½</button></div>
-      <button id="listen" aria-label="לנגן עם המקור ביוטיוב או בספוטיפיי">▶ מקור</button>
-      <button id="chtog" aria-pressed="false">אקורדים</button>
-      <button id="dtog" title="ליווי בטוקדה" aria-label="ליווי בטוקדה">🥁</button>
-    </div>
-    <div class="tools hide" id="tools2">
-      <button id="stage">מצב במה</button>
-      <div class="grpb" title="גודל"><button id="fdn" aria-label="הקטן טקסט">A−</button><button id="fup" aria-label="הגדל טקסט">A+</button></div>
-      <button id="fit" title="שובר שורות ארוכות לרוחב המסך">שבור שורות</button>
-      <button id="acc" title="דיאזים / במולים">♯/♭</button>
-      <button id="treset">טון מקורי</button>
+      <button id="listen">▶ לנגן עם המקור</button>
+      <button id="dtog">🥁 ליווי</button>
+      <button id="fav" class="star" aria-pressed="false" aria-label="מועדף">★</button>
+      <button id="sedit" class="hide">✎ ערוך</button>
       <button id="markb" class="hide">סמן שורות אקורדים</button>
+      <button id="look">מראה</button>
+      <button id="stage">מצב במה</button>
+      <button id="chtog" aria-pressed="false">אחיזות</button>
     </div>
     <div id="chstrip" class="chstrip hide"></div>
     <div id="drum" class="drum hide">
@@ -237,17 +257,19 @@ body.stage .sheet{padding-top:16px}
       <label class="vol">ווליום <input id="dvol" type="range" min="0" max="1" step="0.05"></label>
       <label class="vol">תחושה אנושית <input id="dhum" type="range" min="0" max="1" step="0.05"></label>
     </div>
+    </div>
   </div>
   <button id="unstage" aria-label="יציאה ממצב במה">✕</button>
   <div id="player" class="hide"></div>
   <div id="markbar" class="hide" role="status"><span>לחץ על שורה כדי להפוך אותה לאקורדים, או בחזרה למילים.</span><button id="markdone">סיום</button></div>
   <div class="sheet" id="sheet"></div>
   <div class="nav">
-    <button id="prev" aria-label="השיר הקודם">›</button>
-    <div class="grpb spdg"><button id="sdn" aria-label="האט">−</button><span id="spd">3</span><button id="sup" aria-label="האץ">+</button></div>
+    <button id="prev" class="idle" aria-label="השיר הקודם">›</button>
+    <button id="sdn" class="busy" aria-label="האט">−</button>
     <button id="play" class="play">▶ גלילה</button>
+    <button id="sup" class="busy" aria-label="האץ">+</button>
     <button id="dmini" class="dmini" aria-label="נגן או עצור מקצב">🥁 ▶</button>
-    <button id="next" aria-label="השיר הבא">‹</button>
+    <button id="next" class="idle" aria-label="השיר הבא">‹</button>
   </div>
 </section>
 
@@ -271,7 +293,7 @@ let favs = new Set(ls.get('favs', [])), recent = ls.get('recent', []), prefs = l
 const oldKey = s => 'k' + s.page + '_' + P.norm(s.title).slice(0, 20);
 const keyOf = s => s.mine ? 'm_' + P.norm(s.title).slice(0, 30) + '_' + P.norm(s.artist || '').slice(0, 20) : oldKey(s);
 const songPref = s => (prefs[keyOf(s)] ||= { st: 0, ...(s.mine && prefs[oldKey(s)]) });
-let font = ls.get('font', 15), fit = ls.get('wrap', true), flats = ls.get('flats', false), speed = ls.get('speed', 3);
+let font = ls.get('size', 20), flats = ls.get('flats', false), speed = ls.get('speed', 3);
 
 // ---------- IndexedDB cache of parsed book ----------
 function idb() {
@@ -504,14 +526,36 @@ function transposeKey(k, st) { return k ? P.transposeChord(k, st, flats) : '—'
 function renderSong() {
   const s = cur; if (!s) return;
   const st = songPref(s).st;
-  $('st').textContent = s.title; $('sa').textContent = s.artist; $('sedit').classList.toggle('hide', !s.mine); $('markb').classList.toggle('hide', !s.mine); $('markbar').style.setProperty('--sh', document.querySelector('.shead').offsetHeight + 'px');
-  $('key').textContent = transposeKey(s.key, st) + (st ? (st > 0 ? ' +' : ' ') + st : '');
+  $('st').textContent = s.title; $('sa').textContent = s.artist; $('sedit').classList.toggle('hide', !s.mine); $('markb').classList.toggle('hide', !s.mine); 
+  showKey();
   $('fav').setAttribute('aria-pressed', favs.has(keyOf(s)));
   $('acc').classList.toggle('on', flats); $('acc').textContent = flats ? '♭' : '♯';
-  $('fit').classList.toggle('on', fit);
   drawSheet();
 }
-const mark = t => t.split(/(\s+|\^)/).map(x => P.isChord(x) ? `<span class="ch" data-c="${esc(x)}">${esc(x)}</span>` : esc(x)).join('');
+// one word of a chord line: real chords open their shape, repeats and notes stay quiet
+const chordHtml = x => x.split(/(\^)/).map(q => P.isChord(q) ? `<span class="ch" data-c="${esc(q)}">${esc(q)}</span>` : `<em>${esc(q)}</em>`).join('');
+let ruler = null; // measures text, so chords that would touch can be spread before drawing
+function widths(px) {
+  ruler ||= document.createElement('canvas').getContext('2d'); const fam = getComputedStyle(document.body).fontFamily, seen = new Map();
+  return (t, chord) => { const k = (chord ? 'c' : 't') + t; if (!seen.has(k)) { ruler.font = chord ? `800 ${px * 1.05}px ${fam}` : `400 ${px}px ${fam}`; seen.set(k, ruler.measureText(t).width); } return seen.get(k); };
+}
+// chords sit on the exact letter they were written above; the line wraps between words and takes its chords along
+function pairHtml(c, t, W, n) {
+  const lead = Math.min(...[c, t].filter(x => x.trim()).map(x => x.search(/\S/))); c = c.slice(lead); t = t.slice(lead);
+  const at = new Map([...c.matchAll(/\S+/g)].map(m => [m.index, m[0]])), cuts = [...new Set([0, ...at.keys()])].sort((a, b) => a - b);
+  t = t.padEnd(cuts[cuts.length - 1] + 1);
+  let h = '<span class="w">', x = 0, busy = -1e9;
+  cuts.forEach((k, i) => {
+    const seg = t.slice(k, cuts[i + 1] ?? t.length), name = at.get(k); let push = 0;
+    if (name) { push = Math.max(0, busy - x); x += push; busy = x + W(name, true) + 9; }
+    (seg.match(/\S*\s+|\S+/g) || ['']).forEach((part, j) => {
+      h += `<span class="s"${push && !j ? ` style="margin-left:${push.toFixed(1)}px"` : ''}>${name && !j ? `<span class="c">${chordHtml(name)}</span>` : ''}${esc(part)}</span>`;
+      if (/\s$/.test(part)) h += '</span><span class="w">';
+    });
+    x += W(seg);
+  });
+  return `<div class="pair two"${n === undefined ? '' : ` data-n="${n}"`}>${h}</span></div>`;
+}
 function shownLines() {
   const st = songPref(cur).st;
   return cur.lines.map(l => {
@@ -521,24 +565,61 @@ function shownLines() {
 }
 function drawSheet() {
   if (!cur) return;
-  const sh = $('sheet'), L = shownLines();
-  sh.style.fontSize = (document.body.classList.contains('stage') ? font + 3 : font) + 'px';
-  const row = (k, t, n) => `<div class="${k}"${n === undefined ? '' : ` data-n="${n}"`}>${k === 'chord' || k === 'label' ? mark(t) : esc(t)}</div>`;
-  if (!fit) sh.innerHTML = L.map(l => row(l.kind, l.t, l.n)).join('');
-  else {
-    sh.innerHTML = '<div><span>' + 'M'.repeat(40) + '</span></div>';
-    const cols = Math.max(16, Math.floor((sh.clientWidth - 24) / (sh.querySelector('span').getBoundingClientRect().width / 40)));
-    let h = '';
-    for (let i = 0; i < L.length; i++) {
-      const l = L[i];
-      if (l.kind === 'chord' && L[i + 1]?.kind === 'lyric') { for (const [c, w] of Chords.wrapPair(l.t, L[++i].t, cols)) h += (c ? row('chord', c, l.n) : '') + (w ? row('lyric', w, L[i].n) : ''); }
-      else if (l.kind === 'lyric') { for (const [, w] of Chords.wrapPair('', l.t, cols)) h += row('lyric', w, l.n); }
-      else for (const [c] of Chords.wrapPair(l.t, '', cols)) h += row(l.kind, c, l.n);
-    }
-    sh.innerHTML = h;
+  const sh = $('sheet'), L = shownLines(), px = document.body.classList.contains('stage') ? font + 3 : font;
+  sh.style.fontSize = px + 'px';
+  if (marking) { sh.innerHTML = L.map(l => `<div class="${l.kind}"${l.n === undefined ? '' : ` data-n="${l.n}"`}>${esc(l.t)}</div>`).join(''); rows = []; return; }
+  const W = widths(px), solo = t => t.trim().split(/\s+/).map(x => `<b>${chordHtml(x)}</b>`).join('');
+  let h = '';
+  for (let i = 0; i < L.length; i++) {
+    const l = L[i], t = l.t, head = t.match(/^\s*\[([^\]]+)\]\s*(.*)$/) || (l.kind === 'label' && t.match(/^\s*\(?([^:]+?)\)?\s*:\s*(.*)$/));
+    if (l.kind === 'gap' || !t.trim()) h += '<div class="gap"></div>';
+    else if (/^\s*tom\s*:\s*\S+\s*$/i.test(t)) continue; // the key is in the header
+    else if (i < 3 && l.kind === 'lyric' && fold(t) === fold(cur.artist)) continue; // so is the artist
+    else if (head && l.kind !== 'chord') h += `<div class="sec" data-sec="${esc(head[1])}"><span>${esc(head[1])}</span>${head[2].trim() ? `<i>${head[2].trim().split(/\s+/).map(chordHtml).join(' &nbsp;')}</i>` : ''}</div>`;
+    else if (l.kind === 'chord' && L[i + 1]?.kind === 'lyric' && L[i + 1].t.trim() && !/^\s*\[[^\]]+\]/.test(L[i + 1].t)) h += pairHtml(t, L[++i].t, W, l.n);
+    else if (l.kind === 'chord') h += `<div class="pair solo">${solo(t)}</div>`;
+    else if (/[-|]{5,}/.test(t)) h += `<div class="tab">${esc(t)}</div>`;
+    else h += `<div class="pair">${esc(t.trim().replace(/\s{2,}/g, ' '))}</div>`;
   }
+  sh.innerHTML = h;
+  // a wide chord over the last short word would leave the screen: start a new line there,
+  // let that word break between its chords, and as a last resort pull the chord back in
+  const limit = sh.getBoundingClientRect().right - 4, out = () => [...sh.querySelectorAll('.c')].filter(c => c.getBoundingClientRect().right > limit);
+  for (let k = 0; k < 3; k++) for (const w of new Set(out().map(c => c.closest('.w')))) if (w.previousElementSibling && w.previousElementSibling.tagName !== 'BR') w.before(document.createElement('br'));
+  out().forEach(c => { c.closest('.w').style.whiteSpace = 'normal'; });
+  out().forEach(c => { c.style.left = Math.max(limit - c.getBoundingClientRect().right, 8 - c.getBoundingClientRect().left) + 'px'; });
+  measure();
   if (chOpen) drawStrip();
 }
+
+// ---------- where are we in the song ----------
+// "pos" is a point inside the sheet. It moves with the scroll speed, lights its line, and the page follows it.
+let rows = [], pos = 0, lit = null, hands = 0;
+function measure() {
+  const top = $('sheet').getBoundingClientRect().top; let sec = ''; const was = lit ? rows.findIndex(r => r.el === lit) : -1;
+  rows = []; for (const el of $('sheet').children) { if (el.dataset.sec) sec = el.dataset.sec; if (!el.classList.contains('pair')) continue; const r = el.getBoundingClientRect(); rows.push({ el, top: r.top - top, end: r.bottom - top, sec }); }
+  if (was >= 0) { const r = rows[Math.min(was, rows.length - 1)]; lit = null; if (r) { pos = r.top; light(); } }
+}
+function showKey(sec) { const st = cur ? songPref(cur).st : 0; $('key').textContent = sec || (cur ? transposeKey(cur.key, st) + (st ? (st > 0 ? ' +' : ' ') + st : '') : ''); }
+function light() {
+  let r = rows[0]; for (const q of rows) { if (q.top > pos) break; r = q; }
+  if (!r || r.el === lit) return; lit?.classList.remove('now'); lit = r.el; lit.classList.add('now'); showKey(playing && r.sec);
+}
+function dark() { lit?.classList.remove('now'); lit = null; pos = 0; showKey(); }
+const headH = () => document.querySelector('.shead').offsetHeight;
+function follow() {
+  const h = headH(), top = $('sheet').getBoundingClientRect().top + scrollY, y = Math.max(0, Math.round(top + pos - h - (innerHeight - h - 90) * 0.3));
+  if (Math.abs(y - scrollY) >= 1) scrollTo(0, y);
+}
+$('sheet').addEventListener('click', e => { // touch a line: go on from there
+  if (marking || e.target.closest('.ch')) return; const r = rows.find(q => q.el === e.target.closest('.pair')); if (!r) return;
+  if (!playing && r.el === lit) return dark();
+  pos = r.top; light(); hands = 0;
+});
+// a finger on the page wins: wait for it, then carry on from what is on the screen
+for (const ev of ['touchmove', 'wheel']) addEventListener(ev, () => { if (playing) hands = performance.now(); }, { passive: true });
+addEventListener('scroll', () => { if (playing && hands) hands = performance.now(); }, { passive: true });
+
 let chOpen = ls.get('chOpen', true), lastW = innerWidth;
 function drawStrip() {
   const names = [...new Set(shownLines().filter(l => l.kind !== 'lyric' && !/^\s*tom\b/i.test(l.t)).flatMap(l => l.t.split(/[\s^]+/)).filter(P.isChord).map(x => x.replace(/^\((.*)\)$/, '$1')))];
@@ -556,7 +637,7 @@ function chordSheet(n) {
 }
 // ---------- marking chord lines by hand, in songs the band added ----------
 let marking = false;
-function setMarking(on) { marking = on; $('sheet').classList.toggle('marking', on); $('markbar').classList.toggle('hide', !on); $('markb').classList.toggle('on', on); if (on) { setPlay(false); $('tools2').classList.add('hide'); $('more').classList.remove('on'); $('more').setAttribute('aria-expanded', false); } }
+function setMarking(on) { const was = marking; marking = on; $('sheet').classList.toggle('marking', on); $('markbar').classList.toggle('hide', !on); $('markb').classList.toggle('on', on); if (on) { setPlay(false); dark(); setMenu(false); $('markbar').style.setProperty('--sh', headH() + 'px'); } if (was !== on) drawSheet(); }
 $('markb').addEventListener('click', () => setMarking(!marking));
 $('markdone').addEventListener('click', () => setMarking(false));
 $('sheet').addEventListener('click', async e => {
@@ -570,7 +651,13 @@ $('sheet').addEventListener('click', async e => {
 document.addEventListener('click', e => { if (marking) return; const c = e.target.closest('#sheet .ch, #chstrip [data-c]'); if (c) chordSheet(c.dataset.c); });
 $('listen').addEventListener('click', () => Proj.listen(cur, songPref(cur).st));
 $('chtog').addEventListener('click', () => { chOpen = !chOpen; ls.set('chOpen', chOpen); setStrip(); });
-$('more').addEventListener('click', () => { const h = $('tools2').classList.toggle('hide'); $('more').setAttribute('aria-expanded', !h); $('more').classList.toggle('on', !h); });
+function setMenu(on) { $('menu').classList.toggle('hide', !on); $('more').setAttribute('aria-expanded', on); $('more').textContent = on ? '✕' : '⋯'; }
+for (const id of ['more', 'key']) $(id).addEventListener('click', () => setMenu($('menu').classList.contains('hide')));
+// light or dark: like the phone, unless someone chose
+const LOOKS = { auto: 'לפי הטלפון', dark: 'כהה', light: 'בהיר' };
+function setLook(v) { ls.set('look', v); const r = document.documentElement; if (v === 'auto') delete r.dataset.theme; else r.dataset.theme = v; $('look').textContent = 'מראה: ' + LOOKS[v]; }
+if (ls.get('look', '')) setLook(ls.get('look')); else $('look').textContent = 'מראה: ' + LOOKS.auto;
+$('look').addEventListener('click', () => { const k = Object.keys(LOOKS); setLook(k[(k.indexOf(ls.get('look', 'auto')) + 1) % 3]); });
 function setStage(on) {
   if (document.body.classList.contains('stage') === on) return;
   document.body.classList.toggle('stage', on);
@@ -580,6 +667,7 @@ function setStage(on) {
 }
 $('stage').addEventListener('click', () => { setStage(true); scrollTo(0, 0); });
 $('unstage').addEventListener('click', () => setStage(false));
+document.fonts?.addEventListener('loadingdone', () => { if (cur) drawSheet(); }); // widths were measured with the stand-in font
 addEventListener('resize', () => { if (innerWidth !== lastW) { lastW = innerWidth; drawSheet(); } });
 document.fonts?.ready.then(() => drawSheet());
 setStrip();
@@ -588,9 +676,8 @@ $('tup').addEventListener('click', () => shift(1));
 $('tdn').addEventListener('click', () => shift(-1));
 $('treset').addEventListener('click', () => { songPref(cur).st = 0; ls.set('prefs', prefs); renderSong(); });
 $('acc').addEventListener('click', () => { flats = !flats; ls.set('flats', flats); renderSong(); });
-$('fup').addEventListener('click', () => { font = Math.min(30, font + 1); ls.set('font', font); renderSong(); });
-$('fdn').addEventListener('click', () => { font = Math.max(11, font - 1); ls.set('font', font); renderSong(); });
-$('fit').addEventListener('click', () => { fit = !fit; ls.set('wrap', fit); renderSong(); });
+$('fup').addEventListener('click', () => { font = Math.min(36, font + 1); ls.set('size', font); renderSong(); });
+$('fdn').addEventListener('click', () => { font = Math.max(14, font - 1); ls.set('size', font); renderSong(); });
 $('fav').addEventListener('click', () => { toggleFav(cur); renderSong(); });
 $('back').addEventListener('click', () => { location.hash = window.Proj?.backTo() || ''; });
 const go = d => { const n = window.Proj?.nextInSet(cur, d); if (n) { location.hash = 's' + n.id; return; } const i = songs.indexOf(cur) + d; if (songs[i]) location.hash = 's' + songs[i].id; };
@@ -598,18 +685,24 @@ $('prev').addEventListener('click', () => go(-1));
 $('next').addEventListener('click', () => go(1));
 
 // auto scroll
-let playing = false, raf = 0, last = 0, acc = 0, lock = null;
+let playing = false, raf = 0, last = 0, lock = null;
 function step(t) {
   if (!playing) return;
-  const dt = last ? (t - last) / 1000 : 0; last = t;
-  acc += dt * speed * 9;
-  if (acc >= 1) { const n = Math.floor(acc); acc -= n; window.scrollBy(0, n); }
-  if (innerHeight + scrollY >= document.documentElement.scrollHeight - 2) { setPlay(false); return; }
+  const dt = last ? Math.min(0.1, (t - last) / 1000) : 0; last = t;
+  if (hands) {
+    if (performance.now() - hands > 700) { hands = 0; if (scrollY > 2) { const h = headH(); pos = Math.max(0, h + (innerHeight - h - 90) * 0.3 - $('sheet').getBoundingClientRect().top); light(); } }
+  } else {
+    pos += dt * speed * 9 * font * 3.35 / 39; // same lines per minute as before, at any text size
+    if (!rows.length || pos >= rows[rows.length - 1].end) { setPlay(false); return; }
+    light(); follow();
+  }
   raf = requestAnimationFrame(step);
 }
 async function setPlay(on) {
-  playing = on; last = 0; acc = 0;
-  $('play').textContent = on ? '❚❚ עצור' : '▶ גלילה';
+  const was = playing; playing = on; last = 0; hands = 0;
+  $('play').textContent = on ? '❚❚ עצור' : '▶ גלילה'; document.querySelector('.nav').classList.toggle('going', on); $('sheet').classList.toggle('going', on);
+  if (on) { setMenu(false); if (!lit) { const h = headH(), r = scrollY > 5 && rows.find(q => q.el.getBoundingClientRect().top >= h); pos = r ? r.top : 0; } light(); showKey(rows.find(r => r.el === lit)?.sec); }
+  else if (was) { showKey(); if (rows.length && pos >= rows[rows.length - 1].end) dark(); }
   cancelAnimationFrame(raf);
   if (on) {
     raf = requestAnimationFrame(step);
@@ -625,16 +718,15 @@ async function awake() {
 }
 document.addEventListener('visibilitychange', awake);
 $('play').addEventListener('click', () => setPlay(!playing));
-const setSpd = v => { speed = Math.max(1, Math.min(10, v)); $('spd').textContent = speed; ls.set('speed', speed); if (cur) { songPref(cur).spd = speed; ls.set('prefs', prefs); } };
+const setSpd = v => { speed = Math.max(1, Math.min(10, v)); if (playing) { $('play').textContent = '❚❚ מהירות ' + speed; clearTimeout(setSpd.t); setSpd.t = setTimeout(() => { if (playing) $('play').textContent = '❚❚ עצור'; }, 1200); } ls.set('speed', speed); if (cur) { songPref(cur).spd = speed; ls.set('prefs', prefs); } };
 $('sup').addEventListener('click', () => setSpd(speed + 1));
 $('sdn').addEventListener('click', () => setSpd(speed - 1));
 setSpd(speed);
-document.addEventListener('pointerdown', e => { if (playing && e.target.closest('.sheet')) setPlay(false); });
 
 // ---------- routing ----------
 function show(id) { document.querySelectorAll('body > section').forEach(x => x.classList.toggle('hide', x.id !== id)); window.Proj?.setTab(id); }
 let listY = 0;
-function leaveSong() { setMarking(false); window.Proj?.closePlayer(); Bt.stop(); setPlay(false); setStage(false); cur = null; awake(); }
+function leaveSong() { setMarking(false); window.Proj?.closePlayer(); Bt.stop(); setPlay(false); setStage(false); dark(); setMenu(false); cur = null; awake(); }
 addEventListener('hashchange', () => document.querySelectorAll('.sheetbg').forEach(x => x.remove()));
 function route() {
   if (!songs.length || (window.MARTELO_SERVER && location.hash === '#login')) return show('load');
@@ -647,7 +739,7 @@ function route() {
     if (s) {
       if (!$('list').classList.contains('hide')) listY = scrollY;
       if (cur !== s) { setMarking(false); Bt.stop(); window.Proj?.closePlayer(); }
-      cur = s; speed = songPref(s).spd || speed; $('spd').textContent = speed; awake(); show('song'); renderSong(); renderDrum(); window.Proj?.onSong(s); scrollTo(0, 0);
+      cur = s; speed = songPref(s).spd || speed; dark(); setMenu(false); awake(); show('song'); renderSong(); renderDrum(); window.Proj?.onSong(s); scrollTo(0, 0);
       const k = keyOf(s); recent = [k, ...recent.filter(x => x !== k)].slice(0, 30); ls.set('recent', recent);
       return;
     }
@@ -673,12 +765,12 @@ $('dhum').addEventListener('input', e => { Bt.human = +e.target.value; ls.set('d
 function drumPref() { const p = songPref(cur); if (p.dv !== 2) { p.dv = 2; p.style = getKey() ? 'loop:ref80' : 'pagode'; p.bpm = getKey() ? 80 : 92; } return p; }
 function renderDrum() {
   $('drum').classList.toggle('hide', !drumOpen); $('dtog').classList.toggle('on', drumOpen || Bt.playing);
-  $('dtog').textContent = Bt.playing ? '🥁 ' + Bt.bpm : '🥁';
+  $('dtog').textContent = Bt.playing ? '🥁 ' + Bt.bpm : '🥁 ליווי';
   if (!cur) return;
   const p = drumPref(); Bt.bpm = p.bpm; Bt.style = p.style;
   $('bpm').textContent = p.bpm; $('bpmr').value = p.bpm;
   $('dplay').textContent = Bt.playing ? '■ עצור' : '▶ נגן'; $('dplay').classList.toggle('on', Bt.playing);
-  $('dmini').textContent = Bt.playing ? '🥁 ■' : '🥁 ▶'; $('dmini').classList.toggle('on', Bt.playing);
+  $('dmini').textContent = (Bt.playing ? '■ ' : '🥁 ') + Bt.bpm; $('dmini').classList.toggle('on', Bt.playing);
   const isLoop = p.style.startsWith('loop:');
   $('styles').innerHTML = Object.entries(Bt.STYLES).map(([k, v]) => `<button data-st="${k}" aria-pressed="${k === p.style}">${v.name}</button>`).join('')
     + Bt.loops.filter(L => !L.enc || getKey()).map(L => `<button data-st="loop:${L.id}" aria-pressed="${'loop:' + L.id === p.style}">🎙️ ${esc(L.name)} · ${Math.round(L.bpm)}</button>${L.builtin ? '' : `<button data-del="${L.id}" aria-label="מחק לופ" style="min-width:38px">✕</button>`}`).join('');
@@ -686,7 +778,7 @@ function renderDrum() {
   $('instr').innerHTML = Bt.INSTR.map(([k, n]) => `<button data-in="${k}" aria-pressed="${!!Bt.on[k]}">${n}</button>`).join('');
 }
 const saveP = () => ls.set('prefs', prefs);
-function setBpm(v) { const p = drumPref(); p.bpm = Math.max(50, Math.min(160, Math.round(v))); saveP(); Bt.bpm = p.bpm; $('bpm').textContent = p.bpm; $('bpmr').value = p.bpm; if (Bt.playing) $('dtog').textContent = '🥁 ' + p.bpm; }
+function setBpm(v) { const p = drumPref(); p.bpm = Math.max(50, Math.min(160, Math.round(v))); saveP(); Bt.bpm = p.bpm; $('bpm').textContent = p.bpm; $('bpmr').value = p.bpm; $('dmini').textContent = (Bt.playing ? '■ ' : '🥁 ') + p.bpm; if (Bt.playing) $('dtog').textContent = '🥁 ' + p.bpm; }
 $('dtog').addEventListener('click', () => { drumOpen = !drumOpen; ls.set('drumOpen', drumOpen); renderDrum(); });
 async function toggleDrum() { if (!cur) return; if (Bt.playing) Bt.stop(); else { Bt.style = drumPref().style; Bt.bpm = drumPref().bpm; renderDrum(); $('dmini').textContent = '🥁 …'; await Bt.start(); } renderDrum(); }
 $('dplay').addEventListener('click', toggleDrum);

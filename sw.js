@@ -1,5 +1,5 @@
 // Keeps the app usable with no reception. Code: network first. Songbook, loops and libraries: cache first.
-const C = 'martelo-4';
+const C = 'martelo-5';
 const CORE = ['./', 'index.html', 'config.js', 'merge.js', 'parser.js', 'chords.js', 'batucada.js', 'projeto.js', 'scan.js', 'pdf.min.js', 'data/book.bin', 'data/loop80.bin', 'data/loop95.bin', 'manifest.webmanifest', 'icon-180.png'];
 self.addEventListener('install', e => { self.skipWaiting(); e.waitUntil(caches.open(C).then(c => Promise.all(CORE.map(u => fetch(u, { cache: 'no-cache' }).then(r => r.ok ? c.put(u, r) : r.arrayBuffer()).catch(() => {}))))); });
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(k => Promise.all(k.filter(x => x.startsWith('martelo-') && x !== C).map(x => caches.delete(x)))).then(() => self.clients.claim())));
