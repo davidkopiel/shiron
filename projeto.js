@@ -58,6 +58,7 @@ const Store = {
           }
           this.since = r.rev; this.epoch = r.epoch; this.status = 'synced';
           this.admin = !!r.admin; ls.set('admin', this.admin);
+          if (r.members) ls.set('accounts', r.members);
           if (r.members) ls.set('members', [...new Set([...r.members, ...ls.get('members', [])])]);
           await this.saveLocal();
           if (!this.dirty.size) return;
@@ -77,9 +78,9 @@ const Store = {
 };
 
 // ================= songs added by the band =================
-const songList = () => Store.list('song').map(d => ({ id: +d.id.slice(5), title: d.title || '', artist: d.artist || '', key: d.key || '', text: d.text || '', mine: true, page: 0 })).sort((a, b) => a.id - b.id);
+const songList = () => Store.list('song').map(d => ({ id: +d.id.slice(5), title: d.title || '', artist: d.artist || '', key: d.key || '', text: d.text || '', by: d.by || '', mine: true, page: 0 })).sort((a, b) => a.id - b.id);
 async function saveSong(s) {
-  const id = 'song_' + s.id, d = Store.docs[id] || { id, kind: 'song' };
+  const id = 'song_' + s.id, d = Store.docs[id] || { id, kind: 'song', ...(Store.user ? { by: Store.user } : {}) }; if (s.by) d.by = s.by;
   Object.assign(d, { title: s.title, artist: s.artist, key: s.key, text: s.text }); delete d.deleted;
   await Store.put(d, 'title', 'artist', 'key', 'text', 'deleted'); A.setMine(songList()); return Store.ok;
 }
@@ -632,5 +633,6 @@ function route(hash) {
   return true;
 }
 window.Proj = { listen: listenSheet, closePlayer, songList, saveSong, delSong,
-  async signIn(r) { ls.set('user', r.name); if (!ls.get('me', '')) ls.set('me', r.name); ls.set('members', [...new Set([...r.members, ...ls.get('members', [])])]); Store.user = r.name; Store.admin = !!r.admin; ls.set('admin', Store.admin); Store.status = 'local'; await Store.pull(); Store.changed = false; A.setMine(songList()); }, Store, merge, stable, backTo: () => from, route, onSong, nextInSet, setTab, ready: Store.load() };
+  who: () => Store.user || '', accounts: () => ls.get('accounts', []),
+  async signIn(r) { ls.set('user', r.name); ls.set('accounts', r.members); if (!ls.get('me', '')) ls.set('me', r.name); ls.set('members', [...new Set([...r.members, ...ls.get('members', [])])]); Store.user = r.name; Store.admin = !!r.admin; ls.set('admin', Store.admin); Store.status = 'local'; await Store.pull(); Store.changed = false; A.setMine(songList()); }, Store, merge, stable, backTo: () => from, route, onSong, nextInSet, setTab, ready: Store.load() };
 })();

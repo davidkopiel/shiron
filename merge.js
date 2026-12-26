@@ -15,6 +15,7 @@ function merge(x, y) {
   const a = upgrade(structuredClone(x)), b = upgrade(structuredClone(y));
   const ua = a.updated || 0, ub = b.updated || 0;
   const top = ub > ua || (ub === ua && stable(b) > stable(a)) ? b : a, o = { ...a, ...b, ...top, f: {} };
+  // "by" (who added a song) is not a timed field: whichever side knows it wins over a side that does not
   for (const k of FIELDS) {
     const ta = a.f?.[k] || 0, tb = b.f?.[k] || 0, w = ta === tb ? top : ta > tb ? a : b;
     if (w[k] === undefined) delete o[k]; else o[k] = w[k];

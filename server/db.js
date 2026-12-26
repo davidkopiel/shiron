@@ -29,7 +29,9 @@ async function migrate() {
   for (let i = 0; ; i++) {
     try { await pool.query('select 1'); break; } catch (e) { if (i > 30) throw e; await new Promise(r => setTimeout(r, 1000)); }
   }
-  await tx(async c => { await c.query('select pg_advisory_xact_lock(7001)'); await c.query(SCHEMA); });
+  await tx(async c => { await c.query('select pg_advisory_xact_lock(7001)'); await c.query(SCHEMA);
+    // songs from before "who added it" existed: the last person to send them is the best we know (it can be corrected in the editor)
+    await c.query("update docs set data = data || jsonb_build_object('by', changed_by), rev = nextval('doc_rev') where kind='song' and not data ? 'by' and changed_by is not null"); });
 }
 
 async function hash(p) { const salt = crypto.randomBytes(16); return salt.toString('hex') + ':' + (await scrypt(p, salt, 32)).toString('hex'); }

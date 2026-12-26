@@ -44,7 +44,7 @@ setInterval(() => { for (const [k, f] of fails) if (Date.now() - f.t > WAIT) fai
 const IDS = { session: /^ses_[a-z0-9]{4,40}$/, setlist: /^set_[a-z0-9]{4,40}$/, song: /^song_\d{1,12}$/, link: /^link_[a-z0-9_-]{1,90}$/ };
 function clean(d) {
   if (!d || typeof d !== 'object' || !Object.hasOwn(IDS, d.kind) || !IDS[d.kind].test(d.id) || Buffer.byteLength(JSON.stringify(d)) > 200e3) return null;
-  for (const k of ['place', 'notes', 'name', 'title', 'artist', 'key', 'text', 'yt', 'sp']) if (d[k] !== undefined && typeof d[k] !== 'string') return null;
+  for (const k of ['place', 'notes', 'name', 'title', 'artist', 'key', 'text', 'yt', 'sp', 'by']) if (d[k] !== undefined && typeof d[k] !== 'string') return null;
   if (d.kind === 'session' && !/^\d{4}-\d\d-\d\d$/.test(d.date)) return null;
   const now = Date.now() + 5 * 60e3; // a phone with a wrong clock must not win every later edit
   if (d.updated > now) d.updated = now;
@@ -61,6 +61,7 @@ async function sync(user, b) {
       const d = clean(raw), old = d && (await c.query('select kind, data from docs where id=$1', [d.id])).rows[0];
       if (!d || (old && old.kind !== d.kind)) { refused.push(String(raw?.id).slice(0, 100)); continue; }
       const m = old ? merge(old.data, d) : d; sent.push(d.id);
+      if (!old && m.kind === 'song' && !m.by) m.by = user.name; // who brought the song
       if (!old || stable(m) !== stable(old.data)) await c.query("insert into docs(id,kind,data,rev,changed_by) values ($1,$2,$3,nextval('doc_rev'),$4) on conflict (id) do update set data=excluded.data, rev=excluded.rev, changed_by=excluded.changed_by, changed=now()", [d.id, d.kind, m, user.name]);
     }
     const epoch = (await c.query("select v from meta where k='epoch'")).rows[0].v;
